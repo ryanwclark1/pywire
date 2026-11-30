@@ -1,9 +1,17 @@
 from collections.abc import Sequence
 from typing import ClassVar, Literal, Self, final
 
-from pywire.messages import AuthenticationKind
+from pywire.messages import AuthenticationKind, BackendMessage, FrontendMessage
 
 __all__ = [
+    "CopyBothResponse",
+    "GssEncRequest",
+    "GssEncResponse",
+    "NegotiateProtocolVersion",
+    "PasswordMessageFamily",
+    "SslResponse",
+    "decode_backend",
+    "decode_frontend",
     "TransactionStatus",
     "FieldDescription",
     "Startup",
@@ -465,3 +473,61 @@ class NotificationResponse(_Message):
     @property
     def payload(self) -> str: ...
     def __new__(cls, pid: int, channel: str, payload: str = "") -> NotificationResponse: ...
+
+@final
+class GssEncRequest(_Message):
+    def __new__(cls) -> GssEncRequest: ...
+
+@final
+class SslResponse(_Message):
+    @property
+    def accepted(self) -> bool: ...
+    def __new__(cls, accepted: bool) -> SslResponse: ...
+
+@final
+class GssEncResponse(_Message):
+    @property
+    def accepted(self) -> bool: ...
+    def __new__(cls, accepted: bool) -> GssEncResponse: ...
+
+@final
+class NegotiateProtocolVersion(_Message):
+    @property
+    def newest_minor_protocol(self) -> int: ...
+    @property
+    def unsupported_options(self) -> list[str]: ...
+    def __new__(
+        cls, newest_minor_protocol: int, unsupported_options: Sequence[str] = ()
+    ) -> NegotiateProtocolVersion: ...
+
+@final
+class PasswordMessageFamily(_Message):
+    """Unclassified frontend 'p' message with its original body bytes."""
+    @property
+    def data(self) -> bytes: ...
+    def __new__(cls, data: bytes) -> PasswordMessageFamily: ...
+
+@final
+class CopyBothResponse(_Message):
+    @property
+    def format(self) -> int: ...
+    @property
+    def columns(self) -> int: ...
+    @property
+    def column_formats(self) -> list[int]: ...
+    def __new__(
+        cls, format: int, columns: int, column_formats: Sequence[int] | None = None
+    ) -> CopyBothResponse: ...
+
+def decode_frontend(
+    data: bytes,
+    *,
+    protocol_version: tuple[int, int] = (3, 2),
+    phase: Literal["regular", "startup"] = "regular",
+) -> tuple[FrontendMessage, int] | None: ...
+def decode_backend(
+    data: bytes,
+    *,
+    protocol_version: tuple[int, int] = (3, 2),
+    phase: Literal["regular", "ssl", "gss"] = "regular",
+) -> tuple[BackendMessage, int] | None: ...

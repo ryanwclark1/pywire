@@ -35,7 +35,7 @@ one another.
 
 | Capability | Rust pgwire | Python pywire |
 | --- | --- | --- |
-| Message encoding and decoding | Rust frontend and backend message types | [`pywire.messages`](guides/messages.md) exposes selected codecs for queries, startup, COPY, and other messages |
+| Message encoding and decoding | Rust frontend and backend message types | [`pywire.messages`](guides/messages.md) exposes incremental frontend and backend decoding, including startup, TLS and GSS replies, and COPY BOTH frames |
 | Unsolicited notices and notifications | Rust handlers can send messages through the client sink | Notice and notification codecs are available. Server handlers have no general send API. |
 | Client connections | Optional Rust client API | Use a Python driver such as [Psycopg or asyncpg](concepts.md#choosing-a-python-package) |
 
