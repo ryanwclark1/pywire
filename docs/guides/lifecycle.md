@@ -32,10 +32,11 @@ for missing certificate files or a port already in use.
 On Unix platforms, pass a filesystem address as `UnixSocket(path)`. For
 example, a server listening on `/tmp/pywire/.s.PGSQL.5433` accepts
 `psql -h /tmp/pywire -p 5433` in PostgreSQL's usual socket naming scheme.
-Create the parent directory before starting the server. The server removes
-its socket file on shutdown and refuses to replace an existing path. Use
-the directory's permissions to control access. TLS is available on TCP
-listeners.
+Create the parent directory before starting the server. The server refuses
+to replace an existing path. It checks the socket's identity before
+removing it on shutdown. Use a directory you control and leave the socket
+path under the server's exclusive control until shutdown finishes. TLS is
+available on TCP listeners.
 
 ## Stopping
 

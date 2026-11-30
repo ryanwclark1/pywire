@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import socket
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -53,7 +54,8 @@ async def test_unix_listener_never_removes_a_preexisting_path() -> None:
 
 
 @pytest.mark.skipif(os.name == "nt", reason="Unix listeners are unavailable on Windows")
-async def test_unix_listener_does_not_unlink_a_replacement() -> None:
+@pytest.mark.parametrize("is_socket", [False, True])
+async def test_unix_listener_does_not_unlink_a_replacement(is_socket: bool) -> None:
     with TemporaryDirectory(prefix="pws-", dir="/tmp") as directory:
         path = Path(directory) / "socket"
         task = asyncio.create_task(serve(_Echo(), UnixSocket(path)))
@@ -62,13 +64,18 @@ async def test_unix_listener_does_not_unlink_a_replacement() -> None:
                 while not path.exists():
                     await asyncio.sleep(0.01)
             replacement = Path(directory) / "replacement"
-            replacement.write_text("keep", encoding="utf-8")
+            if is_socket:
+                with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as other:
+                    other.bind(str(replacement))
+            else:
+                replacement.write_text("keep", encoding="utf-8")
+            original = replacement.stat().st_ino
             replacement.replace(path)
         finally:
             task.cancel()
             with pytest.raises(asyncio.CancelledError):
                 await task
-        assert path.read_text(encoding="utf-8") == "keep"
+        assert path.stat().st_ino == original
 
 
 async def test_unix_listener_rejects_tls_before_binding(tmp_path: Path) -> None:
