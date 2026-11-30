@@ -71,6 +71,27 @@ sequenceDiagram
 
 ## Formats
 
+Use [`CopyRowEncoder`](../api/copy.md) to produce one row per chunk using
+PostgreSQL's default text, CSV, or binary format. The encoder handles the
+default delimiters, NULL markers, and escaping. Use `encoder.wire_format`
+in the COPY response. In binary mode, prepend `encoder.header` to the
+first row when using `Response.copy_out`, which appends the trailer. When
+writing an entire raw COPY stream, write the header and trailer explicitly,
+including for a zero-row binary stream.
+
+```python
+from pywire.copy import CopyRowEncoder
+from pywire.query import Response
+from pywire.types import Type
+
+encoder = CopyRowEncoder([Type.INT4, Type.TEXT], format="csv")
+
+async def chunks():
+    yield encoder.encode([17, "labeled, correctly"])
+
+response = Response.copy_out(chunks(), columns=2, format=encoder.wire_format)
+```
+
 pywire does not parse COPY data. For `format=Format.TEXT` (also used by CSV),
 rows are lines in PostgreSQL's text or CSV COPY format. For
 `format=Format.BINARY`:

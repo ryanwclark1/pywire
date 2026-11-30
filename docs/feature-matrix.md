@@ -15,7 +15,9 @@ one another.
 | Prepared and parameterized queries | `ExtendedQueryHandler`, statements, and portals | [`ExtendedQueryHandler`](guides/extended-query.md), with Python statement and portal objects |
 | Stream query results | A stream of encoded rows | [`Response.stream`](guides/streaming.md) from an async iterable of rows |
 | Text and binary field values | Field format codes and PostgreSQL type OIDs | [`Format` and `Type`](guides/types-and-formats.md), including custom nonzero OIDs |
+| Encode values and rows | `ToSql`, `ToSqlText`, and `DataRowEncoder` | [`encode_value` and `encode_row`](guides/types-and-formats.md#encode-rows-and-parameters) encode common Python scalars. |
 | COPY FROM STDIN and TO STDOUT | `CopyHandler` and COPY responses | [`Response.copy_in` and `Response.copy_out`](guides/copy.md) |
+| Encode COPY data | `CopyEncoder` supports text, CSV, and binary | [`CopyRowEncoder`](guides/copy.md#formats) supports those formats with PostgreSQL's default settings. |
 | COPY BOTH API | `Response::CopyBoth` and Rust handler hooks | No `CopyBoth` response |
 | Custom PostgreSQL errors | `PgWireError::UserError` and `ErrorInfo` | [`UserError(ErrorInfo(...))`](guides/errors.md) carries a SQLSTATE and error fields |
 | SQL execution and storage | Supplied by the application | Supplied by the application |

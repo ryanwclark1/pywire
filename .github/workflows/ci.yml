@@ -85,7 +85,7 @@ jobs:
       - name: Exercise the native client against PostgreSQL
         env:
           PYWIRE_TEST_POSTGRES_DSN: host=127.0.0.1 port=5432 user=postgres password=pywire-ci dbname=postgres sslmode=disable
-        run: pytest -q --no-cov tests/test_client.py
+        run: pytest -q --no-cov tests/test_client.py tests/test_encoding.py
 
   audit:
     runs-on: ubuntu-latest
