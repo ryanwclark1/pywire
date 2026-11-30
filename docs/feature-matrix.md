@@ -36,7 +36,7 @@ one another.
 | Capability | Rust pgwire | Python pywire |
 | --- | --- | --- |
 | Message encoding and decoding | Rust frontend and backend message types | [`pywire.messages`](guides/messages.md) exposes incremental frontend and backend decoding, including startup, TLS and GSS replies, and COPY BOTH frames |
-| Unsolicited notices and notifications | Rust handlers can send messages through the client sink | Notice and notification codecs are available. Server handlers have no general send API. |
+| Unsolicited notices, notifications, and parameter updates | Rust handlers can send messages through the client sink | [`SessionConnection.send`](guides/sessions.md#send-a-notice-or-notification) queues messages for one connection at protocol boundaries. |
 | Client connections | Optional Tokio client API | [`pywire.client`](guides/client.md) supports verified TLS, simple and extended queries, cancellation and typed wire messages on Linux and macOS. |
 
 For examples of where the server API fits, see [When to use pywire](concepts.md#when-to-use-pywire).

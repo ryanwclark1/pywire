@@ -22,15 +22,17 @@
 
 use std::collections::HashMap;
 use std::fmt::Debug;
+use std::io;
 use std::net::SocketAddr;
 #[cfg(unix)]
 use std::os::unix::fs::{FileTypeExt, MetadataExt};
 use std::path::PathBuf;
 use std::str::FromStr;
 use std::sync::Arc;
+use std::time::Duration;
 
 use async_trait::async_trait;
-use futures::sink::Sink;
+use futures::{Sink, SinkExt, StreamExt};
 use pgwire::api::auth::cleartext::CleartextPasswordAuth;
 use pgwire::api::auth::md5pass::Md5PasswordAuth;
 use pgwire::api::auth::mechanism::AuthMechanismFactory;
@@ -42,41 +44,45 @@ use pgwire::api::auth::{
     AuthSource as PgAuthSource, DefaultServerParameterProvider, LoginInfo, ServerParameterProvider,
     StartupHandler,
 };
-use pgwire::api::cancel::{CancelHandler, DefaultCancelHandler};
-use pgwire::api::copy::CopyHandler;
-use pgwire::api::query::{
-    ExtendedQueryHandler as PgExtendedQueryHandler, SimpleQueryHandler as PgSimpleQueryHandler,
-};
+use pgwire::api::cancel::DefaultCancelHandler;
+use pgwire::api::query::SimpleQueryHandler as PgSimpleQueryHandler;
 use pgwire::api::results::Response;
 use pgwire::api::store::PortalStore;
+#[cfg(unix)]
+use pgwire::api::DefaultClient;
 use pgwire::api::{
-    ClientInfo, ClientPortalStore, ConnectionManager, PgWireConnectionState, PgWireServerHandlers,
-    DEFAULT_NAME,
+    ClientInfo, ClientPortalStore, ConnectionManager, PgWireConnectionState, DEFAULT_NAME,
 };
-use pgwire::error::{PgWireError, PgWireResult};
+use pgwire::error::{ErrorInfo, PgWireError, PgWireResult};
 use pgwire::messages::response::TransactionStatus;
 use pgwire::messages::simplequery::Query;
-use pgwire::messages::{PgWireBackendMessage, PgWireFrontendMessage};
-use pgwire::tokio::process_socket;
-#[cfg(unix)]
-use pgwire::tokio::process_socket_unix;
+use pgwire::messages::{Message, PgWireBackendMessage, PgWireFrontendMessage};
+use pgwire::tokio::server::{
+    negotiate_tls, process_error, process_message, MaybeTls, PgWireMessageServerCodec,
+};
 use pgwire::tokio::tokio_rustls::rustls::server::danger::ClientCertVerifier;
 use pgwire::tokio::tokio_rustls::rustls::server::WebPkiClientVerifier;
 use pgwire::tokio::tokio_rustls::rustls::{RootCertStore, ServerConfig};
 use pgwire::tokio::TlsAcceptor;
-use pyo3::prelude::*;
+use pyo3::{
+    exceptions::{PyBufferError, PyConnectionError, PyValueError},
+    prelude::*,
+};
 use pyo3_async_runtimes::tokio as pyo3_tokio;
 use rustls_pki_types::{pem::PemObject, CertificateDer, PrivateKeyDer};
 use tokio::net::{TcpListener, TcpStream};
 #[cfg(unix)]
 use tokio::net::{UnixListener, UnixStream};
-use tokio::sync::watch;
+use tokio::sync::{mpsc, watch};
 use tokio::task::JoinSet;
+use tokio::time::{sleep_until, timeout_at, Instant};
+use tokio_util::codec::Framed;
 
 use crate::auth::{PyAuthSource, PyLoginInfo};
 use crate::copy::PyCopyHandler;
 use crate::errors::py_err_to_pywire;
-use crate::extended::{PyExtendedHandler, PythonPortals};
+use crate::extended::{PyExtendedHandler, PyStatement, PythonPortals};
+use crate::messages_ext::{PyNoticeResponse, PyNotificationResponse, PyParameterStatus};
 use crate::query::PyQueryHandler;
 use crate::scram_verifier::{
     compute_cert_signature, ScramVerifierConfig, ScramVerifierStartupHandler,
@@ -154,6 +160,63 @@ struct PyAuthSourceWrapper {
 #[derive(Debug)]
 pub(crate) struct PySession {
     pub(crate) instance: Py<PyAny>,
+}
+
+const SESSION_SEND_CAPACITY: usize = 64;
+
+#[pyclass(name = "SessionConnection", module = "pywire.session", frozen)]
+/// A handle for sending asynchronous messages to one authenticated client.
+#[derive(Clone)]
+struct PySessionConnection {
+    queue: mpsc::Sender<PgWireBackendMessage>,
+}
+
+#[derive(FromPyObject)]
+enum PushMessage<'py> {
+    Notice(PyRef<'py, PyNoticeResponse>),
+    Notification(PyRef<'py, PyNotificationResponse>),
+    Parameter(PyRef<'py, PyParameterStatus>),
+}
+
+#[pymethods]
+impl PySessionConnection {
+    /// Queue a message for delivery.
+    #[pyo3(signature = (message, /))]
+    fn send(&self, message: PushMessage<'_>) -> PyResult<()> {
+        let message = match message {
+            PushMessage::Notice(msg) => {
+                checked_push(msg.to_pg(), PgWireBackendMessage::NoticeResponse)
+            }
+            PushMessage::Notification(msg) => {
+                checked_push(msg.to_pg(), PgWireBackendMessage::NotificationResponse)
+            }
+            PushMessage::Parameter(msg) => {
+                checked_push(msg.to_pg(), PgWireBackendMessage::ParameterStatus)
+            }
+        }?;
+        self.queue.try_send(message).map_err(|error| match error {
+            mpsc::error::TrySendError::Full(_) => {
+                PyBufferError::new_err("session send queue is full")
+            }
+            mpsc::error::TrySendError::Closed(_) => {
+                PyConnectionError::new_err("session has closed")
+            }
+        })
+    }
+}
+
+fn checked_push<M: Message>(
+    frame: M,
+    wrap: fn(M) -> PgWireBackendMessage,
+) -> PyResult<PgWireBackendMessage> {
+    let length = frame.message_length();
+    let limit = M::max_message_length();
+    if length > limit {
+        return Err(PyValueError::new_err(format!(
+            "push message is {length} bytes, exceeding the {limit}-byte wire limit"
+        )));
+    }
+    Ok(wrap(frame))
 }
 
 #[async_trait]
@@ -362,7 +425,18 @@ pub(crate) async fn initialize_python_session<C: ClientInfo + Sync>(
     let login = LoginInfo::from_client_info(client);
     let py_login = PyLoginInfo::from_pg(&login);
     let future = Python::attach(|py| -> PyResult<_> {
-        let coroutine = factory.bind(py).call_method1("open", (py_login,))?;
+        let factory = factory.bind(py);
+        let coroutine = match factory.getattr_opt("open_with_connection")? {
+            Some(open) => {
+                // The socket installs this handle before dispatching startup.
+                let connection = client
+                    .session_extensions()
+                    .get::<PySessionConnection>()
+                    .expect("session connection missing"); // LCOV_EXCL_LINE
+                open.call1((py_login, connection.as_ref().clone()))?
+            }
+            None => factory.call_method1("open", (py_login,))?,
+        };
         pyo3_tokio::into_future(coroutine)
     })
     .map_err(|error| Python::attach(|py| py_err_to_pywire(py, error)))?;
@@ -376,7 +450,6 @@ pub(crate) async fn initialize_python_session<C: ClientInfo + Sync>(
 
 // ---------- PgWireServerHandlers --------------------------------------
 
-#[derive(Clone)]
 struct PyServerHandlers {
     simple_query: Arc<PyServerSimpleQueryHandler>,
     startup: Arc<PyStartupHandler>,
@@ -385,28 +458,89 @@ struct PyServerHandlers {
     copy: Arc<PyCopyHandler>,
 }
 
-impl PgWireServerHandlers for PyServerHandlers {
-    fn simple_query_handler(&self) -> Arc<impl PgSimpleQueryHandler> {
-        self.simple_query.clone()
-    }
+async fn serve_connection(
+    accepted: AcceptedSocket,
+    tls: Option<TlsAcceptor>,
+    handlers: &PyServerHandlers,
+) -> io::Result<()> {
+    let deadline = Instant::now() + Duration::from_secs(60);
+    let mut socket: Framed<MaybeTls, PgWireMessageServerCodec<PyStatement>> = match accepted {
+        AcceptedSocket::Tcp(socket) => {
+            let negotiated = timeout_at(deadline, negotiate_tls(socket, tls))
+                .await
+                .unwrap_or(Ok(None))?;
+            let Some(socket) = negotiated else {
+                return Ok(());
+            };
+            socket
+        }
+        #[cfg(unix)]
+        AcceptedSocket::Unix(socket) => {
+            let addr = SocketAddr::from(([127, 0, 0, 1], 0));
+            let codec = PgWireMessageServerCodec::new(DefaultClient::new(addr, false));
+            let mut socket = Framed::new(MaybeTls::Unix(socket), codec);
+            socket.set_state(PgWireConnectionState::AwaitingStartup);
+            socket
+        }
+    };
 
-    fn startup_handler(&self) -> Arc<impl StartupHandler> {
-        self.startup.clone()
+    let (queue, mut pushed) = mpsc::channel(SESSION_SEND_CAPACITY);
+    socket
+        .session_extensions()
+        .insert(PySessionConnection { queue });
+    loop {
+        let state = socket.state();
+        let starting = matches!(
+            state,
+            PgWireConnectionState::AwaitingStartup
+                | PgWireConnectionState::AuthenticationInProgress
+        );
+        // The same task owns all wire writes. Pushes take place between
+        // protocol handlers, after startup and outside COPY exchanges.
+        let incoming = tokio::select! {
+            _ = sleep_until(deadline), if starting => break,
+            outgoing = pushed.recv(), if matches!(state, PgWireConnectionState::ReadyForQuery) => {
+                let Some(outgoing) = outgoing else { unreachable!("socket owns a sender") }; // LCOV_EXCL_LINE
+                socket.send(outgoing).await?;
+                continue;
+            }
+            incoming = socket.next() => incoming,
+        };
+        let Some(Ok(message)) = incoming else { break };
+        if matches!(message, PgWireFrontendMessage::Terminate(_)) {
+            break;
+        }
+        let extended_exchange = match state {
+            PgWireConnectionState::CopyInProgress(is_extended) => is_extended,
+            _ => message.is_extended_query(),
+        };
+        let is_cancel = matches!(message, PgWireFrontendMessage::CancelRequest(_));
+        if let Err(error) = process_message(
+            message,
+            &mut socket,
+            handlers.startup.clone(),
+            handlers.simple_query.clone(),
+            handlers.extended_query.clone(),
+            handlers.copy.clone(),
+            handlers.cancel.clone(),
+        )
+        .await
+        {
+            if starting || error.is_fatal() {
+                let info = ErrorInfo::from(error);
+                socket
+                    .send(PgWireBackendMessage::ErrorResponse(info.into()))
+                    .await?;
+                socket.close().await?;
+                break;
+            }
+            process_error(&mut socket, error, extended_exchange).await?;
+        }
+        if is_cancel {
+            break;
+        }
     }
-
-    fn extended_query_handler(&self) -> Arc<impl PgExtendedQueryHandler> {
-        self.extended_query.clone()
-    }
-
-    fn cancel_handler(&self) -> Arc<impl CancelHandler> {
-        self.cancel.clone()
-    }
-
-    fn copy_handler(&self) -> Arc<impl CopyHandler> {
-        self.copy.clone()
-    }
-
-    // Custom error handling retains pgwire's default.
+    Ok(())
 }
 
 #[derive(Clone, Copy)]
@@ -881,7 +1015,6 @@ fn serve<'py>(
                 // Fails only if SCRAM channel binding can't hash the TLS
                 // certificate's signature algorithm (none of the fixtures).
                 .map_err(|error| pyo3::exceptions::PyRuntimeError::new_err(error.to_string()))?; // LCOV_EXCL_LINE
-            let handlers = Arc::new(handlers);
             let tls_acceptor = tls_acceptor.clone();
             let mut stop = stop_connections.subscribe();
             connections.spawn(async move {
@@ -889,17 +1022,11 @@ fn serve<'py>(
                     tokio::select! {
                         _ = async {
                             let _ = stop.changed().await;
-                            // Keep polling process_socket until an in-flight protocol
+                            // Keep polling the socket until an in-flight protocol
                             // Close has finished and removed its resource entry.
                             let _closing = resources.closing.lock().await;
                         } => {},
-                        _ = async {
-                            match sock {
-                                AcceptedSocket::Tcp(sock) => process_socket(sock, tls_acceptor, handlers).await,
-                                #[cfg(unix)]
-                                AcceptedSocket::Unix(sock) => process_socket_unix(sock, handlers).await,
-                            }
-                        } => {},
+                        _ = serve_connection(sock, tls_acceptor, &handlers) => {},
                     }
                     resources.cleanup().await;
                 })
@@ -932,6 +1059,7 @@ fn _test_bind_ephemeral(py: Python<'_>) -> PyResult<Bound<'_, PyAny>> {
 }
 
 pub fn register(parent: &Bound<'_, PyModule>) -> PyResult<()> {
+    parent.add_class::<PySessionConnection>()?;
     parent.add_function(wrap_pyfunction!(serve, parent)?)?;
     parent.add_function(wrap_pyfunction!(_test_bind_ephemeral, parent)?)?;
     Ok(())

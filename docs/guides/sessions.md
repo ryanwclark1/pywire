@@ -23,6 +23,42 @@ connection's queries.
 - Raising from `open` rejects the connection. Raise an `AuthError` subclass
   such as `InvalidPassword` to fail it as an authentication error.
 
+## Send a notice or notification
+
+Implement `open(login)` as usual and override
+`open_with_connection(login, connection)` to give the session a
+[`SessionConnection`](../api/session.md). The default implementation
+calls `open(login)`, so existing factories can keep their current method.
+A session or a background task can call `connection.send(message)`
+with a `NoticeResponse`, `NotificationResponse`, or `ParameterStatus`.
+
+```python
+from pywire.messages import NoticeResponse
+
+connection.send(NoticeResponse([(ord("S"), "NOTICE"), (ord("M"), "Catalog refreshed")]))
+```
+
+Messages go to the client associated with the handle, in the order queued.
+An idle client can receive them without sending a query. During startup,
+an active handler, or COPY, pywire holds messages until they can be sent at
+a protocol boundary. A queue holds up to 64 pending messages. A full queue
+raises `BufferError`, an oversized message raises `ValueError`, and a
+closed connection raises `ConnectionError`.
+The application chooses which connections receive notifications and
+implements subscription routing if it offers `LISTEN` and `NOTIFY`.
+
+```mermaid
+sequenceDiagram
+    accTitle: Server push to an idle session
+    participant App as Python application
+    participant Queue as SessionConnection
+    participant Wire as pywire connection
+    participant Client as PostgreSQL client
+    App->>Queue: send(NotificationResponse)
+    Queue->>Wire: Queue the owned message
+    Wire-->>Client: NotificationResponse at a protocol boundary
+```
+
 ## Typing sessions
 
 `SessionFactory` is generic in the session type, so checkers see the

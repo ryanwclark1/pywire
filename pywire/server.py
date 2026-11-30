@@ -63,7 +63,7 @@ from typing import Generic, Literal, TypeAlias, TypeVar
 from pywire._pywire import serve as _serve
 from pywire.auth import AuthSource, LoginInfo, OAuthConfig, ScramVerifierSource
 from pywire.query import ExtendedQueryHandler, SimpleQueryHandler
-from pywire.session import Session
+from pywire.session import Session, SessionConnection
 
 AuthMethod: TypeAlias = Literal[
     "trust", "cleartext", "md5", "oauth", "scram-sha-256", "scram-sha-256-verifier"
@@ -114,6 +114,10 @@ class SessionFactory(abc.ABC, Generic[S_co]):
     @abc.abstractmethod
     async def open(self, login: LoginInfo) -> S_co:
         """Return the session object for the connection described by `login`."""
+
+    async def open_with_connection(self, login: LoginInfo, connection: SessionConnection) -> S_co:
+        """Return the session and optionally retain its connection for server pushes."""
+        return await self.open(login)
 
 
 async def serve(

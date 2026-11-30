@@ -22,6 +22,7 @@ ring = "0.17"
 rustls-pki-types = { version = "1", features = ["std"] }
 subtle = "2"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"] }
+tokio-util = { version = "0.7", features = ["codec"] }
 x509-certificate = "0.25"
 
 # pgwire 0.42.3's client socket code references Unix-only types on Windows.

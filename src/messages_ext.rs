@@ -1080,6 +1080,12 @@ impl From<PgParameterStatus> for PyParameterStatus {
     }
 }
 
+impl PyParameterStatus {
+    pub(crate) fn to_pg(&self) -> PgParameterStatus {
+        PgParameterStatus::new(self.name.clone(), self.value.clone())
+    }
+}
+
 #[pymethods]
 impl PyParameterStatus {
     #[new]
@@ -1088,8 +1094,7 @@ impl PyParameterStatus {
     }
 
     fn encode<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
-        let message = PgParameterStatus::new(self.name.clone(), self.value.clone());
-        encode_to_pybytes(py, &message)
+        encode_to_pybytes(py, &self.to_pg())
     }
 
     #[classmethod]
@@ -1187,6 +1192,12 @@ macro_rules! field_list_message {
             }
         }
 
+        impl $rust {
+            pub(crate) fn to_pg(&self) -> $pg {
+                $pg::new(self.fields.clone())
+            }
+        }
+
         #[pymethods]
         impl $rust {
             #[new]
@@ -1198,7 +1209,7 @@ macro_rules! field_list_message {
             }
 
             fn encode<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
-                encode_to_pybytes(py, &$pg::new(self.fields.clone()))
+                encode_to_pybytes(py, &self.to_pg())
             }
 
             #[classmethod]
@@ -1248,6 +1259,12 @@ impl From<PgNotificationResponse> for PyNotificationResponse {
     }
 }
 
+impl PyNotificationResponse {
+    pub(crate) fn to_pg(&self) -> PgNotificationResponse {
+        PgNotificationResponse::new(self.pid, self.channel.clone(), self.payload.clone())
+    }
+}
+
 #[pymethods]
 impl PyNotificationResponse {
     #[new]
@@ -1261,9 +1278,7 @@ impl PyNotificationResponse {
     }
 
     fn encode<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
-        let message =
-            PgNotificationResponse::new(self.pid, self.channel.clone(), self.payload.clone());
-        encode_to_pybytes(py, &message)
+        encode_to_pybytes(py, &self.to_pg())
     }
 
     #[classmethod]
