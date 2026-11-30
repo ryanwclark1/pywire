@@ -26,8 +26,7 @@ typecheck: ## Run mypy, stubtest (stubs vs. runtime) and pyright strict
 	$(UV_RUN) pyright
 
 clean: ## Remove build artifacts, bytecode, and test caches
-	cargo clean --target-dir target
+	rm -rf -- target .pytest_cache .ruff_cache .mypy_cache .hypothesis
 	find pywire tests examples scripts -type d -name '__pycache__' -prune -exec rm -r -- {} +
 	find pywire tests examples scripts -type f -name '*.pyc' -exec rm -f -- {} +
-	rm -rf -- .pytest_cache .ruff_cache .mypy_cache .hypothesis
 	rm -f -- .coverage .coverage.* python-cov.xml rust-cov.lcov pywire/*.so
