@@ -27,7 +27,7 @@ one another.
 | --- | --- | --- |
 | Accept connections | Tokio TCP and Unix socket processing | [`serve`](api/server.md) and [`serve_forever`](api/sync.md) accept TCP addresses and [`UnixSocket`](guides/lifecycle.md#unix-domain-sockets). |
 | Per-connection state | Session extensions, statement stores, and portals | [`SessionFactory[S]`](guides/sessions.md) creates a Python session per connection |
-| Authentication | Built-in trust, cleartext, MD5, SCRAM-SHA-256, and SASL OAuth handlers | [Trust, cleartext, explicit legacy MD5, SCRAM-SHA-256, and stored SCRAM verifiers](guides/authentication.md). OAuth is pending. |
+| Authentication | Built-in trust, cleartext, MD5, SCRAM-SHA-256, and SASL OAuth handlers | [Trust, cleartext, explicit legacy MD5, SCRAM-SHA-256, stored SCRAM verifiers, and OAuth with a Python validator](guides/authentication.md). |
 | Startup parameters | `ServerParameterProvider` | [`server_parameters`](guides/authentication.md#startup-parameters) overrides values advertised at login. |
 | TLS and client certificates | TLS with a caller-supplied rustls acceptor | [`TLSConfig`](guides/tls.md) supports required TLS and mutual TLS with a PEM client CA bundle |
 | Query cancellation | Cancel request handlers and connection management | [Cancels the running Python query coroutine](guides/lifecycle.md#cancel-requests) |

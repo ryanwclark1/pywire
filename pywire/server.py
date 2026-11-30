@@ -61,12 +61,12 @@ from os import PathLike
 from typing import Generic, Literal, TypeAlias, TypeVar
 
 from pywire._pywire import serve as _serve
-from pywire.auth import AuthSource, LoginInfo, ScramVerifierSource
+from pywire.auth import AuthSource, LoginInfo, OAuthConfig, ScramVerifierSource
 from pywire.query import ExtendedQueryHandler, SimpleQueryHandler
 from pywire.session import Session
 
 AuthMethod: TypeAlias = Literal[
-    "trust", "cleartext", "md5", "scram-sha-256", "scram-sha-256-verifier"
+    "trust", "cleartext", "md5", "oauth", "scram-sha-256", "scram-sha-256-verifier"
 ]
 """Values accepted by `serve(auth_method=...)`."""
 
@@ -120,7 +120,7 @@ async def serve(
     simple_query: SimpleQueryHandler,
     addr: str | UnixSocket,
     *,
-    auth: AuthSource | ScramVerifierSource | None = None,
+    auth: AuthSource | ScramVerifierSource | OAuthConfig | None = None,
     extended: ExtendedQueryHandler | None = None,
     session_factory: SessionFactory[Session] | None = None,
     auth_method: AuthMethod = "cleartext",
@@ -142,6 +142,8 @@ async def serve(
     `server_parameters` overrides the initial protocol parameters sent to
     clients. Your application supplies the behavior those settings describe.
     """
+    if auth_method == "oauth" and auth is not None and not isinstance(auth, OAuthConfig):
+        raise TypeError("OAuth authentication requires auth=OAuthConfig")
     shutdown = asyncio.Event()
     if isinstance(addr, UnixSocket):
         address, unix_path = "", addr.path

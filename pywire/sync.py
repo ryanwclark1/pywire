@@ -34,7 +34,7 @@ import contextlib
 from collections.abc import Mapping
 
 from pywire import server
-from pywire.auth import AuthSource, ScramVerifierSource
+from pywire.auth import AuthSource, OAuthConfig, ScramVerifierSource
 from pywire.query import ExtendedQueryHandler, SimpleQueryHandler
 from pywire.server import AuthMethod, SessionFactory, TLSConfig, UnixSocket
 from pywire.session import Session
@@ -44,7 +44,7 @@ def serve_forever(
     simple_query: SimpleQueryHandler,
     addr: str | UnixSocket,
     *,
-    auth: AuthSource | ScramVerifierSource | None = None,
+    auth: AuthSource | ScramVerifierSource | OAuthConfig | None = None,
     extended: ExtendedQueryHandler | None = None,
     session_factory: SessionFactory[Session] | None = None,
     auth_method: AuthMethod = "cleartext",

@@ -89,7 +89,7 @@ async def _await_with_data(reader: asyncio.StreamReader, timeout: float = 2.0) -
 async def _running_server(  # type: ignore[no-untyped-def]
     handler: query.SimpleQueryHandler,
     *,
-    auth_source: auth.AuthSource | auth.ScramVerifierSource | None = None,
+    auth_source: auth.AuthSource | auth.ScramVerifierSource | auth.OAuthConfig | None = None,
     extended: query.ExtendedQueryHandler | None = None,
     auth_method: str = "cleartext",
     tls: server.TLSConfig | None = None,
@@ -162,13 +162,74 @@ async def test_md5_requires_an_auth_source() -> None:
         await server.serve(_DummyHandler(), "127.0.0.1:1", auth_method="md5")
 
 
+async def test_md5_rejects_an_incorrect_salt_length() -> None:
+    class BadSalt(auth.AuthSource):
+        async def get_password(self, login: auth.LoginInfo) -> auth.Password:
+            return auth.Password(b"md5example", salt=b"too long")
+
+    async with _running_server(_DummyHandler(), auth_source=BadSalt(), auth_method="md5") as port:
+        with pytest.raises(psycopg.OperationalError, match="FATAL:.*four-byte salt"):
+            await psycopg.AsyncConnection.connect(
+                host="127.0.0.1", port=port, user="alice", sslmode="disable"
+            )
+
+
+async def test_oauth_validates_bearer_token_during_startup() -> None:
+    class Validator(auth.OAuthValidator):
+        async def validate(
+            self, token: str, username: str, issuer: str, required_scopes: str
+        ) -> auth.OAuthValidation:
+            assert (token, username, issuer, required_scopes) == (
+                "test-token",
+                "alice",
+                "https://issuer.invalid",
+                "openid",
+            )
+            return auth.OAuthValidation(True, username, {"realm": "test"})
+
+    oauth = auth.OAuthConfig("https://issuer.invalid", "openid", Validator())
+    async with _running_server(_DummyHandler(), auth_source=oauth, auth_method="oauth") as port:
+        reader, writer = await asyncio.open_connection("127.0.0.1", port)
+        try:
+            writer.write(messages.Startup(parameters={"user": "alice"}).encode())
+            await writer.drain()
+            header = await asyncio.wait_for(reader.readexactly(5), timeout=2.0)
+            advertised = await asyncio.wait_for(
+                reader.readexactly(int.from_bytes(header[1:], "big") - 4), timeout=2.0
+            )
+            assert b"OAUTHBEARER\0" in advertised
+            writer.write(
+                messages.SASLInitialResponse(
+                    "OAUTHBEARER", b"n,,\x01auth=Bearer test-token\x01\x01"
+                ).encode()
+            )
+            await writer.drain()
+            assert b"Z\x00\x00\x00\x05I" in await _await_with_data(reader)
+        finally:
+            writer.close()
+            await writer.wait_closed()
+
+
+async def test_oauth_requires_config() -> None:
+    class PasswordSource(auth.AuthSource):
+        async def get_password(self, login: auth.LoginInfo) -> auth.Password:
+            return auth.Password(b"")
+
+    with pytest.raises(ValueError, match="requires auth=OAuthConfig"):
+        await server.serve(_DummyHandler(), "127.0.0.1:1", auth_method="oauth")
+    with pytest.raises(TypeError, match="requires auth=OAuthConfig"):
+        await server.serve(
+            _DummyHandler(), "127.0.0.1:1", auth_method="oauth", auth=PasswordSource()
+        )
+
+
 async def test_trust_startup_waits_for_session_authorization() -> None:
     class Refuse(server.SessionFactory[query.SimpleQueryHandler]):
         async def open(self, login: auth.LoginInfo) -> query.SimpleQueryHandler:
-            raise errors.UserError(errors.ErrorInfo("FATAL", "28000", "session denied"))
+            raise errors.UserError(errors.ErrorInfo("ERROR", "28000", "session denied"))
 
     async with _running_server(_DummyHandler(), session_factory=Refuse()) as port:
-        with pytest.raises(psycopg.OperationalError, match="session denied"):
+        with pytest.raises(psycopg.OperationalError, match="FATAL:.*session denied"):
             await psycopg.AsyncConnection.connect(
                 host="127.0.0.1", port=port, user="alice", sslmode="disable"
             )
