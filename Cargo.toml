@@ -23,3 +23,7 @@ rustls-pki-types = { version = "1", features = ["std"] }
 subtle = "2"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"] }
 x509-certificate = "0.25"
+
+# pgwire 0.42.3's client socket code references Unix-only types on Windows.
+[target.'cfg(unix)'.dependencies]
+pgwire = { version = "0.42.3", default-features = false, features = ["client-api-ring"] }

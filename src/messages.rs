@@ -769,7 +769,6 @@ fn decode_backend(
     protocol_version: (u16, u16),
     phase: &str,
 ) -> PyResult<DecodedFrame> {
-    use crate::messages_ext::*;
     let mut ctx = decode_context(protocol_version)?;
     let input = match phase {
         "regular" => {
@@ -796,11 +795,17 @@ fn decode_backend(
         return Ok(None);
     };
     let consumed = input.len() - buf.len();
-    let owned = match message {
-        Backend::BackendKeyData(m) => {
-            check_key_length(&ctx, consumed, 13)?;
-            PyBackendKeyData::from(m).into_py_any(py)
-        }
+    if matches!(message, Backend::BackendKeyData(_)) {
+        check_key_length(&ctx, consumed, 13)?;
+    }
+    Ok(Some((backend_to_python(py, message)?, consumed)))
+}
+
+/// Convert an already-decoded pgwire backend message to its owned Python class.
+pub(crate) fn backend_to_python(py: Python<'_>, message: Backend) -> PyResult<Py<PyAny>> {
+    use crate::messages_ext::*;
+    match message {
+        Backend::BackendKeyData(m) => PyBackendKeyData::from(m).into_py_any(py),
         Backend::Authentication(m) => PyAuthentication::from_pg(m).into_py_any(py),
         Backend::SslResponse(m) => PySslResponse::from(m).into_py_any(py),
         Backend::GssEncResponse(m) => PyGssEncResponse::from(m).into_py_any(py),
@@ -826,8 +831,7 @@ fn decode_backend(
         Backend::CopyInResponse(m) => PyCopyInResponse::from(m).into_py_any(py),
         Backend::CopyOutResponse(m) => PyCopyOutResponse::from(m).into_py_any(py),
         Backend::CopyBothResponse(m) => PyCopyBothResponse::from(m).into_py_any(py),
-    }?;
-    Ok(Some((owned, consumed)))
+    }
 }
 
 // ---------- module registration ----------------------------------------

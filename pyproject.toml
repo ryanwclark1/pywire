@@ -63,6 +63,8 @@ addopts = "--cov=pywire --cov-report=term-missing --cov-report=xml:python-cov.xm
 asyncio_mode = "auto"
 
 [tool.coverage.run]
+# Only Windows CI sets this to the module whose native transport is Unix-only.
+omit = ["${PYWIRE_PLATFORM_COVERAGE_OMIT-}"]
 source = ["pywire"]
 branch = true
 parallel = true
