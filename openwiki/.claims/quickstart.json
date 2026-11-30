@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:03fcfeb1b33a1b585cb52ecd1d28b2d9dd54c75037b93eb966bbe538765baf1e",
+  "claims": [
+    {
+      "id": "claim_2240e921539f42499f15fe708e6c785e",
+      "statement": "pywire 0.42.0 uses Maturin to build an abi3-py311 PyO3 extension against pgwire 0.42.3. Pytest runs with branch coverage enabled and enforces 100 percent coverage of the Python package.",
+      "evidence": [
+        {
+          "resource": "repo://Cargo.toml#L1-L19",
+          "version": "repo-lines-v1:sha256:ca7dc431fbf1fb8c61c0ff65c3372296e3d929bcda760782ed578db13cab94fa:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhhM2NkNWE4MWIzZjlhNjIxYWE0OTNkOTBjNDVmNDJhYjU3MWQ0ZTQyYjhhZTVhZmYzNTFjYjBhMDJkMDZkODIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFhMzVjMTM4YjA2ZjA4ZTgwNWNjNzdkMWQyZWJmNGI1ZTc0NmZhYzhlMTQ5ZTAyNTY5ZjVjNmNkYWIzNDlkMWUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImRhNmE2NGZmYmFhN2ExZGI1OGJiZTliYWEzMmVjY2Q1MDk3ODE0NWYwODlhOTEyYWQ0MGFlYzYxYzFiNmZmYzEifQ"
+        },
+        {
+          "resource": "repo://pyproject.toml#L54-L79",
+          "version": "repo-lines-v1:sha256:d8e13b7f18440f884c1d8db5c99d84432b1a7a8531b3c8d2082f47e547ca071f:eyJzZWxlY3RlZExpbmVDb3VudCI6MjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI3NGY2ZTZhNjI4NDkwZjA3ZmFlZWE5OGQ4M2U1Nzg0ZmZhN2QzNTI1OTc1YWJiOTUzYzA0NDY1NzdiNDY0MWMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdkNWZlNjJhNzJjZDM0YzdjZjFiNDBkOWZkYjUxZmQ2ZjBhODY2MDUxODVhY2Q1YTQ2ZmE3MWM1NjAwNzIwNGYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjIzZDIxYzA4MzA4OWZlMDZkZDVmOTkwNDgxYmNmM2E0NjBhM2M3ZDIyYzkzZTNiMTE4Zjk3ODY1OGEyZWEzMjAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQzYTM2NjkzZTc0ZWRiZjk5NjNiOTUzNDE5NjgyNDRhYWJkYmE3MDcxNzJlOWJiYTY4NGRmOTc5MDdiYTM5NTQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_904d92f20cb941d9864a2f3056be2f6b",
+      "statement": "The Makefile selects the dev extra for its Python tools. Its development targets run Maturin, pytest, Ruff and Clippy, and its typecheck target runs mypy, stubtest and pyright.",
+      "evidence": [
+        {
+          "resource": "repo://Makefile#L3-L26",
+          "version": "repo-lines-v1:sha256:d13ff1d45f0b0deda3abc1db9c3abbd9b818141a1628243b3f10e6346b384df4:eyJzZWxlY3RlZExpbmVDb3VudCI6MjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ0ZjhkY2ZmNmNhZTlhMzNmYTMyYzlmYjkwMTE3N2FjNzIyMDI1MTdhYTM5MDQ0ZWI5MjY2YmQ1OWExMDUwYTEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVmN2NhNjdiYzYwN2NmYmJhMjM5ZDVjOGQ4NzJhMDFiYzQ3ZjJjZWRlZGE1Yjg3OTM3NjJhNTM3NGZkOWRjYjAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjoyLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjMzMDczMTBlZWI0Nzc2ZTYxOThmYWFiMTk4OGJkMDIwMzNlNzIzZGQ2YTRlOTU2NDI3ZjA5MTg4YzFjYzZkODYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjkzMzEyOGNjY2M4MzhjYWEyYTI1NDA4Yjg0MzM1MjU2MDI3NzFhODQ4NjYyNDg3NjNmNmExZDFiOWFiYzhjMzIifQ"
+        },
+        {
+          "resource": "repo://pyproject.toml#L41-L52",
+          "version": "repo-lines-v1:sha256:a340ccf2c2cedafe570cfb6a0ac270667f5f1dc13554c75e4e81d1caac399fb7:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU5MjE4ZGM0Y2U5NzFjYmUzZDM4ZDc3NDMwZTYzOTkxODg4NGRkNzdkNzE4NGM3YjkzZGZkYzJlOTk4NjkxYjQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY5NDE2ZTA5Zjc4YmEzMTZjMDMyNTY4MjEzYjg1NWVlNzU2ZTQxNTY1ZDkxOGYwOTUxOWM4MWZkNjIwZjQwNjAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQ5Mjk1MDI5YmRlYzlkNjcyZGRjMmM2Yzg4YWMyZTA3ZTg1NjFjZWExYWQ4YjY2MGQ0ODJjOGMxM2JiNGJkYmQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjYwMDAzMzllY2EzMTYwNzRmNWQwNDJmNDhmOGY3NDY5NGEzNjMxMmYxMzFjNjZiZjAwMGY3Y2NlNTMyOTM2NWIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_dd61787fa8564e569188ad089835a17d",
+      "statement": "The cleanup target removes checkout-local build artifacts and Python caches without resolving Cargo build-directory overrides or traversing other worktrees or virtual environments.",
+      "evidence": [
+        {
+          "resource": "repo://Makefile#L28-L32",
+          "version": "repo-lines-v1:sha256:746c3571f082c475fe7324abffc3df99062423df55e78ad41a9ffc6e68622888:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZTEzNWQ2Mjc1Y2RlYmU2ZTI4MmNlZDc5YTNlMzgxNjJmMmE5NTMxODMyY2UxY2JmNzhlYjNlNWY2ZWFlY2FlNyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNGJiYzhjNGQ0MjhjMmE2NmZjMzdhZTFmZWVhZTM0NjE3YTU3ODU0OWRiMjQ2ZjViZDlmN2RhMDQ1NzA2YmQxMiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZWY3NmIwMWNhNWNlYzZjN2FkZWNiMTViMzVkYTU3ZWU2NmYwNzUxNDhkOTUzMzI0MGJlM2JmMjM5MjA2ZDAzOCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-30T00:12:02.695Z"
+  }
+}

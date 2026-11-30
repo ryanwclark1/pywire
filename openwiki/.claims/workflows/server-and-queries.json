@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:4bb753e8fa2dde9c9ee28b3084a1186d3b91720af80a78d2070b310d74b23171",
+  "claims": [
+    {
+      "id": "claim_4356fe1301ba4d8da3fe5cdeb0b11b37",
+      "statement": "Cancelling serve signals shutdown and shields the Rust future until async portal and statement cleanup completes.",
+      "evidence": [
+        {
+          "resource": "repo://pywire/server.py#L126-L155",
+          "version": "repo-lines-v1:sha256:5cba853735f0b4bec7082d06edefeaff8ac6bd69bda59ebbfeefc9c07549f05a:eyJzZWxlY3RlZExpbmVDb3VudCI6MzAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRmNThjN2I0MGJmMzYxNmFkNzE4ZTM0OTBkOGRmZDRjNmFiNTBlMjQ5Y2ZmNGNlZWYwYjM1MDNjMTQ0MjYxZGUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjEzYjIyMzQzZTljNzU1OTIzM2RjNDZkY2VhNTg5OTY1OGY2Yzg2YTczMTRmYTQ2MjA5OGYyOTI4YWY2YWQzZjUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImE1ZTU1MTBlMDYzNjc3MTVhM2NkNTk5ZTRlNDc2MjQ4NzYzZTY1OWQyMWVhNWE1Y2M2OTkyMGFhNjIzZTA2Y2IiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjEzY2VhNjFkNzc4MTUxYzUwYzIwYzA0NWY5Y2I2NTg2Y2M4OTRkNmY2YTBiZTBiMGViNWQ3OGE4ZGQ0NmMwYmMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_f9d849f96ba44a418f8c914694a383dd",
+      "statement": "SessionFactory[S].open creates one per-connection handler object that takes precedence over process-wide query handlers and has its synchronous close method called on disconnect if present.",
+      "evidence": [
+        {
+          "resource": "repo://pywire/server.py#L90-L105",
+          "version": "repo-lines-v1:sha256:0429327e55ac2f858903514ce51a9f981abf30eed88a78168d0c3b0081a8f8b0:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZjN2FjYTNiNDkxNjVlMmYzMDM3ZWE4NTVhN2NjYzdiNTg5NzcxODk2YzYwODk2YjJjYTJkMGVkM2Q3ZGE5ZTIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRmZTFjN2NmNDdmM2VkNGRhZWNiNDYwYTQ5ZDQ4NWMwNWJhMDcyOTgxYzg0ODUwNzE4MzYzOWZjOWNkZTEwNGEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjNmNmY5NWRkODVkY2Y1NDdiNmM1NzEyYmUyOWE5MGZlYjBmNjA5MDNhY2E4NmVhOTViNDBjMTA3OTllYTk5NTIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImViOWM2Y2E0OWVhYzUxM2NkOTVlOTE4ZDg3ZjQ3MzA5NGY1ODUwNGU0OTA5ODEzZTFhMjQ4NzZjYTQ0MzVlZmQifQ"
+        },
+        {
+          "resource": "repo://pywire/session.py#L55-L116",
+          "version": "repo-lines-v1:sha256:c75276e28dd0ea780cd0a2060a1e0c6864e07c60c2b0feb57cfa987e529c3bc3:eyJzZWxlY3RlZExpbmVDb3VudCI6NjIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI2MjRiY2U1ZjQ3MTU0NDdkNGU1NmYyMTYzMzZlNjdlZWY5Yjc2M2VjMjA3OGY3ZmY3MDc3NTA3NGVlMWE1OTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZmNzc3NTA5N2I4ZDg1YjI2ODYyZGFlNjBhY2QyZDFlOTQ5YWE3YzgwZDM3Njk3ZjZmZmYwZmNiY2RjN2I1MjciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQzYzYyNWY5MWRmYjhlNGMzZDFlYjFjN2NjNDU3NWNjOGE1NWJhOGE2N2E4ZmM1MjA1MjYwYTBiZDgyYTgyYjIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImY1OTM3M2Y5N2Y1ZjFhNTU3NzM1ZTM3NzBiMzMxNDc3ODQ0NjI1ZTcwYmIxODg1NDgyODIxMDUxZjgxMDUzN2QifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_f3dfb612e14149ed9833d99e3166e6ab",
+      "statement": "Extended queries require an ExtendedQueryHandler or session implementing its methods and are not automatically forwarded to SimpleQueryHandler.",
+      "evidence": [
+        {
+          "resource": "repo://BINDING_STRATEGY.md#L36-L39",
+          "version": "repo-lines-v1:sha256:4b121c9f4a666ef0cfff01b0dc29678b5fb421a9b0f7f4068a06a8fb951392ed:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOTI5NDM5MDVkZWMxNjk3MzQ3MWYwNGRhYzBjZTFlZmQ4ZjNkYzczNTg3NGMwNTRiYmNhYjZhMjQwOGQ3NTgyNCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZmRjZGVkOGI5MzcyMzZlNjk4OWFhMjgxN2UzMjcxNTMyN2VkNzA5YzRhNjlkYmM3ZmM5NzUwNTM3NGFlZmIyYyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNDQ5YzMwZWE4NWMxNDI2MDVhYzIwMjEzNjBkMjNlMjY1NmMzZGMxZWU1YmVjZWI2MjE4MzZiYzc5ZGRlZDgyMSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYjUzNDczNWQxM2I1OGRhMmEzZDc1NGU5Y2Y4OGM0MzE1OTk4OWY2YjY3NjNkOGZjNTdiMjliNWQ4OGVlNWFkOCJ9"
+        },
+        {
+          "resource": "repo://pywire/query.py#L27-L30",
+          "version": "repo-lines-v1:sha256:038e4c5889a125405468a4d38ed3226413cb91572ecab4c721e4bdfd188bb513:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMjkyMjdmZDRhNDIyN2ZhOTA3NTRmNTFjMGM0NDlmNWY5YTM4OWU4MWRkNTg3ZGZlZDA5MjUzZGZhZjdlNzU1MyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYWZlMjZkZGNiMWZiZThkM2YyMjY3OWQzNmZhMjY5NjM1MjNkYWE0MTk2NWRkNGMyZDc5OWRkNTQyZmYxZjI3YyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZDM2ZWViYTE5Y2Q4OTY2YzNiNTE2OTc1ZDJhNDdmN2RhNjFiMmEwYzYxMDI0NDhhMGJiMzI1ZDI2MDk0YWVmZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMWFhZjc2MzdjYjZlN2U1ZGI4NWQ2MzQyNzQ2MDE0ZGYwNDFjY2Q1NThhOTIwYjI5ZWI2YWM3MTlkN2JhZjVjMiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_33512d8103a7496ba2299ccb99efb4da",
+      "statement": "The server supports COPY FROM STDIN through Response.copy_in and COPY TO STDOUT through Response.copy_out. A COPY IN handler is stored per connection and must be attached to the final response in a simple query.",
+      "evidence": [
+        {
+          "resource": "repo://pywire/copy.py#L5-L20",
+          "version": "repo-lines-v1:sha256:23e63ce2121f3bb5e76574e164186bdb93a8f0d5f88139f250ccef7075951bcb:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjEyOWUzNmFhNTFjZGVhYWJkMTNhMTc4MWRlNzQ4ZmE0ZTk0NjkxMDIzMGQ4YTQ3ZmRkMjU5ZTNhNzZjOTUwOWQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQ4OGE3OGJkZjZiMDM1MDNlZmViZjlkMzZmOTc5ZmQ0MGU5N2Q5MzNlZDhhZTI4Y2RjMDMzOTRlNzE3NjI0ZWYifQ"
+        },
+        {
+          "resource": "repo://src/copy.rs#L31-L57",
+          "version": "repo-lines-v1:sha256:654702b9ff9395e3274fa2a21bf645082aad9cb785f341cc39ef3543221270ca:eyJzZWxlY3RlZExpbmVDb3VudCI6MjcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE0MTQ5NTcxZjI0ZDQyMjNkMjNkODUxNDZiNGRkNjYyYWUwZDY2MDUzYzRhZmYyN2IwMTg4YzNjYzllOTNmNjEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijc3MWY0N2ZhZTg3YjE5NTliZmVmYzlhNzE2OTIzN2RjYjkwOTA3YjBjMGM2OGE5MDRjOWUxOGRhNTkwNzRlMjkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImI3OWM0ZTgwOGRlMDRjNmU1YjM1NDA3YzJlN2NmMDNmZDViNTU2ZmY2YjI4MjcwNGYwNWRkODgwNjcxNjVhOWIifQ"
+        },
+        {
+          "resource": "repo://src/query.rs#L491-L525",
+          "version": "repo-lines-v1:sha256:524c6970576c23cf584aecde57661063faa104fb823c8a16ea468b143018d9c7:eyJzZWxlY3RlZExpbmVDb3VudCI6MzUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMwY2I1MWQyYTE4OTVjZjliZmI1MjhlNDBiYjQzYWIxNTNmZjA1NzEwZGY4NTVlN2RjN2RiMTA5NjM3YzQyOWEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijk5OWJkZWZlZWFjYTYzNDBlMDI5MGRjODZlODg5Yzg5ZDVlMTg5YWE1YmE0NGI1ODViM2I3MDczNGY0YTYyZDgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImU4ZmU0MjMwYWEzMjQ0MDhhZTE0NjNhYzAxOTA4NThhOWVlNDc3MThlZWUwN2M5ZjUzYTQyZTY2NWMwYzRiODEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_941df65ae78041bbaa7f1ce88e9f10b5",
+      "statement": "The COPY FROM STDIN adapter forwards bytes to on_copy_data, builds the completion tag from on_copy_done's row count, and returns SQLSTATE 57014 on a client abort. It clears the receiver on termination or a data callback error.",
+      "evidence": [
+        {
+          "resource": "repo://src/copy.rs#L82-L136",
+          "version": "repo-lines-v1:sha256:0b5178ce2b3c2dfbe1b3f661c7516f0c7fe1fa11b37d92a9de7b5be7a007f943:eyJzZWxlY3RlZExpbmVDb3VudCI6NTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJjZGQ0ZGM0MjlhMGI5OGFkNGZkODBhODE4MDM3YWE4ODZlMWUwMThjNmRhYmMzZGE5ODAyN2VkYzVhYjA0NzYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBlNzZjNGI3MGM2ZTM5Y2ViMTY4MmQ5NDA1ODRjYmNlOWMyOTBmOWFiMzBkY2FlYzZlYWQ5MDJjZTljYmJkZWMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYwMTQ1ZWE4MjcxNTVmZDM0MWVkZTdkMjJiYzA0NjA5OTZlZDI2YTgyZjdiNWVlNDZjNzY3MGI1YTQ0YjdiNTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjE5ZTc2MzU1Y2YxMTk5NDgwYzNmOTk4MzZiMTQ4NmM4NDFkODkxZmFhZDkwNGM2MDhlMDkzMDIyZDM3NTdhZWUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_9d8128b59bca4713afaea37b731a9097",
+      "statement": "The synchronous serve_forever entry point forwards the full serve option set through asyncio.run and suppresses interrupt and cancellation exceptions.",
+      "evidence": [
+        {
+          "resource": "repo://pywire/sync.py#L42-L72",
+          "version": "repo-lines-v1:sha256:dfcffb91a491364cdb0904107af6d6a1c6ec87ca9c25d37f49aa851d6ccd62c3:eyJzZWxlY3RlZExpbmVDb3VudCI6MzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY3NmIxMDNlNzFmY2U3YTcxNjVkZWEzYWE0NzhmZjVmYWJhN2MxYmUxODNiYjg2MGIwM2ZiNzZjNDc3ZDRhN2MiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU5MDlhNTNhNjE4ZDAyOGUxZDMwMDBjMGE3YWJjZWVjYmU1ZmIzN2Y0ZTUxMWVmZTQ2NjQzZmFkNmU2Njg3MmYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjVhMGRlZDdlYzAwYmNmYjNhZDg3ZTFhOGQxYzkzYTViNTA0ZTE2ZjBlNTA4YzkzMDhiYzc0N2YwMGU3OTY1MDIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjU3OGI1YmQ1MDMyMjkyNGRjMTE2Njk2ZTgyNjFlYjNlZTcwMzRlZGY4OTMyY2I4YWVkNDkyYTc1Nzg0NmJmZmIifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-30T00:05:35.165Z"
+  }
+}

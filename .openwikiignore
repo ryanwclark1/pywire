@@ -1,0 +1,8 @@
+.venv/
+target/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+.code-review-graph/
+.serena/

@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "pages": {
+    "/openwiki/architecture/ffi-and-runtime.md": {
+      "pageVersion": "sha256:df315ab2ecf94d96e9828dd7a82c4385def8e1d40ac835e7df6299285a894947",
+      "completedBy": "codex",
+      "completedRunId": "10ada5c9-b28e-443e-8c3e-549cf10aa7e3",
+      "gitHead": "56a0d501220ed4e130a1909c874aa071662a5ad1",
+      "sourceFingerprint": "sha256:2ec30131885c7cabcea2a3b6605ef75849b87c71fee6286db9b5f9b9cbbf3f13"
+    },
+    "/openwiki/quickstart.md": {
+      "gitHead": "e4fde2e27d909b0f1bb7ae72c9651ed3e510df5d",
+      "sourceFingerprint": "sha256:dc394b60b50c1c461cca9ab1c9b15b9d49b2ca023c3ff6b9e76fed47bdada483",
+      "pageVersion": "sha256:03fcfeb1b33a1b585cb52ecd1d28b2d9dd54c75037b93eb966bbe538765baf1e",
+      "completedBy": "codex",
+      "completedRunId": "19ecc857-5f9d-4505-8688-a083ef680853"
+    },
+    "/openwiki/security/auth-and-tls.md": {
+      "pageVersion": "sha256:1414311e2e3042d5fa3240cbb4174a3e6368b1086bed25e30b3340219d94c3b1",
+      "completedBy": "codex",
+      "completedRunId": "10ada5c9-b28e-443e-8c3e-549cf10aa7e3",
+      "gitHead": "56a0d501220ed4e130a1909c874aa071662a5ad1",
+      "sourceFingerprint": "sha256:2ec30131885c7cabcea2a3b6605ef75849b87c71fee6286db9b5f9b9cbbf3f13"
+    },
+    "/openwiki/workflows/server-and-queries.md": {
+      "gitHead": "68ab5aa9057af2058e90975dac7f2361e5cb4fc2",
+      "sourceFingerprint": "sha256:27f78425c24466e097311befb43fe69a02b6bddcd9d1b7188a078ba21e114080",
+      "pageVersion": "sha256:4bb753e8fa2dde9c9ee28b3084a1186d3b91720af80a78d2070b310d74b23171",
+      "completedBy": "codex",
+      "completedRunId": "648f0342-3b50-4256-874f-3e17d895fafc"
+    }
+  }
+}
