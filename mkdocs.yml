@@ -88,6 +88,7 @@ nav:
       - Server lifecycle: guides/lifecycle.md
       - Authentication: guides/authentication.md
       - TLS: guides/tls.md
+  - PostgreSQL client: guides/client.md
   - Testing and tools:
       - Testing your server: guides/testing.md
       - Typing: guides/typing.md
@@ -95,6 +96,7 @@ nav:
   - API reference:
       - Overview: api.md
       - pywire.server: api/server.md
+      - pywire.client: api/client.md
       - pywire.query: api/query.md
       - pywire.session: api/session.md
       - pywire.types: api/types.md

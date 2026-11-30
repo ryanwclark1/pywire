@@ -2,9 +2,8 @@
 
 Reviewed for **pywire 0.42.0** and **[pgwire 0.42.3](https://github.com/sunng87/pgwire/tree/v0.42.3)**.
 
-pgwire is the Rust implementation. pywire builds it with the
-`server-api-ring` feature and exposes selected server
-capabilities to Python. The pgwire column includes APIs that require other
+pgwire is the Rust implementation. pywire builds it with `server-api-ring` and also enables
+`client-api-ring` on Unix. The pgwire column includes APIs that require other
 Cargo features. See [Versioning](versioning.md) for how the versions track
 one another.
 
@@ -38,6 +37,6 @@ one another.
 | --- | --- | --- |
 | Message encoding and decoding | Rust frontend and backend message types | [`pywire.messages`](guides/messages.md) exposes incremental frontend and backend decoding, including startup, TLS and GSS replies, and COPY BOTH frames |
 | Unsolicited notices and notifications | Rust handlers can send messages through the client sink | Notice and notification codecs are available. Server handlers have no general send API. |
-| Client connections | Optional Rust client API | Use a Python driver such as [Psycopg or asyncpg](concepts.md#choosing-a-python-package) |
+| Client connections | Optional Tokio client API | [`pywire.client`](guides/client.md) supports verified TLS, simple and extended queries, cancellation and typed wire messages on Linux and macOS. |
 
 For examples of where the server API fits, see [When to use pywire](concepts.md#when-to-use-pywire).
