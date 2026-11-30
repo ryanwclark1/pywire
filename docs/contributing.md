@@ -42,7 +42,8 @@ pytest -q
 bash scripts/coverage.sh
 ```
 
-`make lint typecheck test` runs the same steps through `uv`.
+Run `make lint typecheck test` for Ruff, Clippy, the Python type checks,
+and pytest. The Makefile uses uv to install the Python development tools.
 
 ### Typing rules
 
@@ -114,6 +115,12 @@ pre-commit install
 
 `pre-commit` then runs on every commit. Run against the full tree with
 `pre-commit run --all-files`.
+
+## Repository wiki
+
+Refresh the generated repository wiki with `openwiki code --update` from the
+repository root using your configured OpenWiki provider. Review the resulting
+changes under `openwiki/` before committing them.
 
 ## Workflow files
 
