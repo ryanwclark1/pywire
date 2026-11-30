@@ -39,6 +39,8 @@ path under the server's exclusive control until shutdown finishes. A Unix
 listener raises `ValueError` if given TLS configuration and
 `NotImplementedError` on Windows. pgwire reports the placeholder
 `127.0.0.1` as `LoginInfo.host` on Unix sockets. It carries no peer identity.
+Use an absolute path in processes that change the working directory during
+server startup.
 
 ## Stopping
 

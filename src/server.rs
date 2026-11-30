@@ -34,6 +34,7 @@ use futures::sink::Sink;
 use pgwire::api::auth::cleartext::CleartextPasswordAuth;
 use pgwire::api::auth::md5pass::Md5PasswordAuth;
 use pgwire::api::auth::mechanism::AuthMechanismFactory;
+use pgwire::api::auth::sasl::oauth::{Oauth, OauthValidator, ValidatorModuleResult};
 use pgwire::api::auth::sasl::scram::ScramAuth;
 use pgwire::api::auth::sasl::SaslMechanisms;
 use pgwire::api::auth::{
@@ -143,13 +144,12 @@ impl PgSimpleQueryHandler for PyServerSimpleQueryHandler {
 
 // ---------- Auth: PyAuthSource -> pgwire::AuthSource shim -------------
 
-/// Adapter from `Arc<PyAuthSource>` to the `AuthSource` trait.
-/// `CleartextPasswordAuthStartupHandler` takes its `AuthSource` by
-/// value; we wrap the `Arc` so callers can keep the original handle
-/// alive (the `serve()` accept loop also clones it per connection
-/// later if we ever need to).
+/// Share the Python source across connection-specific auth mechanisms.
 #[derive(Debug)]
-struct PyAuthSourceWrapper(Arc<PyAuthSource>);
+struct PyAuthSourceWrapper {
+    source: Arc<PyAuthSource>,
+    require_md5_salt: bool,
+}
 
 #[derive(Debug)]
 pub(crate) struct PySession {
@@ -159,7 +159,48 @@ pub(crate) struct PySession {
 #[async_trait]
 impl PgAuthSource for PyAuthSourceWrapper {
     async fn get_password(&self, login: &LoginInfo) -> PgWireResult<pgwire::api::auth::Password> {
-        self.0.get_password(login).await
+        let password = self.source.get_password(login).await?;
+        if self.require_md5_salt && !password.salt().is_some_and(|salt| salt.len() == 4) {
+            return Err(PgWireError::InvalidOptionValue(
+                "MD5 authentication requires a four-byte salt".to_owned(),
+            ));
+        }
+        Ok(password)
+    }
+}
+
+#[derive(Debug)]
+struct PyOAuthValidator(Py<PyAny>);
+
+#[async_trait]
+impl OauthValidator for PyOAuthValidator {
+    async fn validate(
+        &self,
+        token: &str,
+        username: &str,
+        issuer: &str,
+        required_scopes: &str,
+    ) -> PgWireResult<ValidatorModuleResult> {
+        let future = Python::attach(|py| -> PyResult<_> {
+            let coroutine = self
+                .0
+                .bind(py)
+                .call_method1("validate", (token, username, issuer, required_scopes))?;
+            pyo3_tokio::into_future(coroutine)
+        })
+        .map_err(|error| Python::attach(|py| py_err_to_pywire(py, error)))?;
+        let result = future
+            .await
+            .map_err(|error| Python::attach(|py| py_err_to_pywire(py, error)))?;
+        Python::attach(|py| {
+            let result = result.bind(py);
+            Ok(ValidatorModuleResult {
+                authorized: result.getattr("authorized")?.extract()?,
+                authn_id: result.getattr("authn_id")?.extract()?,
+                metadata: result.getattr("metadata")?.extract()?,
+            })
+        })
+        .map_err(|error| Python::attach(|py| py_err_to_pywire(py, error)))
     }
 }
 
@@ -204,6 +245,27 @@ enum PyStartupInner {
 #[async_trait]
 impl StartupHandler for PyStartupHandler {
     async fn on_startup<C>(
+        &self,
+        client: &mut C,
+        message: PgWireFrontendMessage,
+    ) -> PgWireResult<()>
+    where
+        C: ClientInfo + Sink<PgWireBackendMessage> + Unpin + Send + Sync,
+        C::Error: Debug,
+        PgWireError: From<<C as Sink<PgWireBackendMessage>>::Error>,
+    {
+        self.handle_startup(client, message).await.map_err(|error| {
+            // pgwire can return to query processing after a nonfatal error.
+            // A failed startup must close the connection.
+            let mut info = pgwire::error::ErrorInfo::from(error);
+            info.severity = pgwire::error::SEVERITY_FATAL.to_owned();
+            PgWireError::UserError(Box::new(info))
+        })
+    }
+}
+
+impl PyStartupHandler {
+    async fn handle_startup<C>(
         &self,
         client: &mut C,
         message: PgWireFrontendMessage,
@@ -334,6 +396,7 @@ enum AuthMethod {
     Trust,
     Cleartext,
     Md5,
+    OAuth,
     Scram,
     ScramVerifier,
 }
@@ -342,6 +405,7 @@ struct HandlerConfig {
     simple_query: Arc<PyServerSimpleQueryHandler>,
     extended_query: Arc<PyExtendedHandler>,
     auth: Option<Arc<PyAuthSource>>,
+    oauth: Option<Arc<Oauth>>,
     auth_method: AuthMethod,
     manager: Arc<ConnectionManager>,
     require_tls: bool,
@@ -364,18 +428,31 @@ impl HandlerConfig {
             AuthMethod::Cleartext => {
                 let auth = self.auth.as_ref().expect("validated auth configuration");
                 standard(Some(Box::new(CleartextPasswordAuth::new(Arc::new(
-                    PyAuthSourceWrapper(auth.clone()),
+                    PyAuthSourceWrapper {
+                        source: auth.clone(),
+                        require_md5_salt: false,
+                    },
                 )))))
             }
             AuthMethod::Md5 => {
                 let auth = self.auth.as_ref().expect("validated auth configuration");
                 standard(Some(Box::new(Md5PasswordAuth::new(Arc::new(
-                    PyAuthSourceWrapper(auth.clone()),
+                    PyAuthSourceWrapper {
+                        source: auth.clone(),
+                        require_md5_salt: true,
+                    },
                 )))))
+            }
+            AuthMethod::OAuth => {
+                let oauth = self.oauth.as_ref().expect("validated OAuth configuration");
+                standard(Some(Box::new(SaslMechanisms::new(vec![oauth.clone()]))))
             }
             AuthMethod::Scram => {
                 let auth = self.auth.as_ref().expect("validated auth configuration");
-                let mut scram = ScramAuth::new(Arc::new(PyAuthSourceWrapper(auth.clone())));
+                let mut scram = ScramAuth::new(Arc::new(PyAuthSourceWrapper {
+                    source: auth.clone(),
+                    require_md5_salt: false,
+                }));
                 scram.set_iterations(self.scram_iterations);
                 if let Some(certificate) = &self.tls_certificate_pem {
                     scram.configure_certificate(certificate)?;
@@ -614,12 +691,18 @@ fn serve<'py>(
         (false, "cleartext" | "trust") => AuthMethod::Trust,
         (true, "cleartext") => AuthMethod::Cleartext,
         (true, "md5") => AuthMethod::Md5,
+        (true, "oauth") => AuthMethod::OAuth,
         (true, "scram-sha-256" | "scram") => AuthMethod::Scram,
         (true, "scram-sha-256-verifier") => AuthMethod::ScramVerifier,
         (true, "trust") => AuthMethod::Trust,
         (false, "md5") => {
             return Err(pyo3::exceptions::PyValueError::new_err(
                 "MD5 authentication requires auth=AuthSource",
+            ));
+        }
+        (false, "oauth") => {
+            return Err(pyo3::exceptions::PyValueError::new_err(
+                "OAuth authentication requires auth=OAuthConfig",
             ));
         }
         (false, "scram-sha-256" | "scram") => {
@@ -675,6 +758,21 @@ fn serve<'py>(
         }
     };
     let auth = auth.map(Bound::unbind);
+    let oauth = match (auth_method, &auth) {
+        (AuthMethod::OAuth, Some(config)) => {
+            let config = config.bind(py);
+            let validator = PyOAuthValidator(config.getattr("validator")?.unbind());
+            Some(Arc::new(
+                Oauth::new(
+                    config.getattr("issuer")?.extract()?,
+                    config.getattr("scope")?.extract()?,
+                    Arc::new(validator),
+                )
+                .with_skip_usermapping(config.getattr("skip_usermapping")?.extract()?),
+            ))
+        }
+        _ => None,
+    };
     let scram_verifier = match (auth_method, &auth) {
         (AuthMethod::ScramVerifier, Some(source)) => Some(Arc::new(ScramVerifierConfig {
             source: Arc::new(source.clone_ref(py)),
@@ -698,6 +796,7 @@ fn serve<'py>(
         }),
         extended_query: extended,
         auth: auth.map(|value| Arc::new(PyAuthSource::new(value))),
+        oauth,
         auth_method,
         manager,
         require_tls,

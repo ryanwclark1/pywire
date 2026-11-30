@@ -8,6 +8,7 @@ startup handshake runs before any of your query code.
 | `"trust"` (or no `auth`) | ignored | nothing: every client is accepted |
 | `"cleartext"` (default with `auth`) | `AuthSource` | the password |
 | `"md5"` | `AuthSource` | the legacy password material used to generate the challenge response |
+| `"oauth"` | `OAuthConfig` | the application's bearer token validation policy |
 | `"scram-sha-256"` | `AuthSource` | the salted password (PBKDF2 output) and salt |
 | `"scram-sha-256-verifier"` | `ScramVerifierSource` | PostgreSQL `rolpassword` verifiers only |
 
@@ -27,6 +28,15 @@ Pass `server_parameters={"application_name": "my-service"}` to `serve()`
 or `serve_forever()` to override the initial parameters advertised to
 clients. Your application implements the settings it advertises. Session
 factories can reject a connection before the server reports startup success.
+
+## SASL OAuth
+
+Pass `OAuthConfig(issuer, scope, validator)` as `auth` and select
+`auth_method="oauth"`. Implement `OAuthValidator.validate(token, username,
+issuer, required_scopes)` to verify the token and return an
+`OAuthValidation` with the authorized identity. pgwire negotiates
+`OAUTHBEARER` and checks the identity against the requested database user.
+Use [TLS](tls.md) for bearer token connections.
 
 ## SCRAM with salted passwords
 
