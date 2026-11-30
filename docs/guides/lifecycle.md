@@ -67,3 +67,34 @@ sending a `CancelRequest` with the key from `BackendKeyData`. pywire handles
 this for you: the matching query's Python coroutine is cancelled and the
 client receives `57014 query_canceled`. Handlers that hold resources should
 release them in `finally` blocks.
+
+## Startup, cancellation and error hooks
+
+Pass optional async callbacks to `serve` or `serve_forever`. Each callback
+receives owned values. The callbacks can run concurrently for different clients.
+
+| Keyword | Called when | Return |
+| --- | --- | --- |
+| `on_startup` | Credentials have been verified, or trust authentication has accepted the login. Receives `LoginInfo` before session creation and the startup success messages. | Return `None` to continue. Any other return value denies login. Raise a `UserError` to reject startup with a specific message. The server sends its SQLSTATE as a fatal login error. |
+| `on_cancel` | The connection manager matched the supplied PID and key and routed the PostgreSQL cancel request. Receives only the matched backend PID, including when that backend was idle. | Return `None`. The server closes the dedicated cancel socket before awaiting the callback. |
+| `on_error` | A startup, query, or COPY handler propagates an error to the socket driver. Receives `LoginInfo` and the structured `ErrorInfo`. Startup failures can carry an unverified login name. | Return `None` to observe the error or return a string to replace its primary message. Severity, SQLSTATE, detail, hint and protocol recovery follow the original error. |
+
+```python
+from pywire.auth import LoginInfo
+from pywire.errors import ErrorInfo, UserError
+
+async def authorize(login: LoginInfo) -> None:
+    if login.database != "analytics":
+        raise UserError(ErrorInfo("ERROR", "42501", "database access denied"))
+
+async def describe_error(login: LoginInfo, error: ErrorInfo) -> str | None:
+    if error.code == "XX000":
+        return "The query could not be completed."
+    return None
+```
+
+Supply the functions as `on_startup=authorize` and `on_error=describe_error`.
+A replacement message containing a NUL byte or exceeding the wire length limit
+leaves the original message in place. Exceptions from error and cancel observers
+are reported through Python's `sys.unraisablehook`. Handler-produced ordinary
+response frames and transport disconnects bypass the error hook.

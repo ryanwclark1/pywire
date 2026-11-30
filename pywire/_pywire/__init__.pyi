@@ -17,7 +17,7 @@ from pywire._pywire import query as query
 from pywire._pywire import types as types
 from pywire.auth import AuthSource, OAuthConfig, ScramVerifierSource
 from pywire.query import ExtendedQueryHandler, SimpleQueryHandler
-from pywire.server import SessionFactory
+from pywire.server import CancelHook, ErrorHook, SessionFactory, StartupHook
 from pywire.session import Session
 
 if sys.platform != "win32":
@@ -69,6 +69,9 @@ def serve(
     tls_client_ca: str | None = None,
     scram_iterations: int = 4096,
     server_parameters: dict[str, str] | None = None,
+    on_startup: StartupHook | None = None,
+    on_cancel: CancelHook | None = None,
+    on_error: ErrorHook | None = None,
     _shutdown: asyncio.Event | None = None,
     _unix_path: str | PathLike[str] | None = None,
 ) -> asyncio.Future[None]:

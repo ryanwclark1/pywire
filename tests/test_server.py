@@ -95,6 +95,9 @@ async def _running_server(  # type: ignore[no-untyped-def]
     tls: server.TLSConfig | None = None,
     session_factory: server.SessionFactory[Any] | None = None,
     server_parameters: Mapping[str, str] | None = None,
+    on_startup: server.StartupHook | None = None,
+    on_cancel: server.CancelHook | None = None,
+    on_error: server.ErrorHook | None = None,
 ):
     """Run `server.serve` on a free port, yield the port, cancel on exit."""
     port = await _test_bind_ephemeral()
@@ -109,6 +112,9 @@ async def _running_server(  # type: ignore[no-untyped-def]
             tls=tls,
             session_factory=session_factory,
             server_parameters=server_parameters,
+            on_startup=on_startup,
+            on_cancel=on_cancel,
+            on_error=on_error,
         )
     )
     # Give the listener a moment to bind.

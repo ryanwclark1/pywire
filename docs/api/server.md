@@ -199,3 +199,7 @@ session. See [Server lifecycle](../guides/lifecycle.md).
       show_source: false
       heading_level: 3
       members_order: source
+
+`serve` and `serve_forever` accept the typed async callbacks `on_startup`,
+`on_cancel`, and `on_error`. See the timing, arguments, and example in
+[Startup, cancellation and error hooks](../guides/lifecycle.md#startup-cancellation-and-error-hooks).

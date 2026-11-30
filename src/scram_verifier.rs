@@ -56,7 +56,7 @@ use x509_certificate::SignatureAlgorithm;
 use crate::auth::PyLoginInfo;
 use crate::errors::py_err_to_pywire;
 use crate::extended::PythonPortals;
-use crate::server::{initialize_python_session, StartupParameters};
+use crate::server::{StartupCallbacks, StartupParameters};
 
 // ---------- ScramVerifier ---------------------------------------------
 
@@ -384,7 +384,7 @@ pub(crate) struct ScramVerifierStartupHandler {
     config: Arc<ScramVerifierConfig>,
     manager: Arc<ConnectionManager>,
     parameters: StartupParameters,
-    session_factory: Option<Arc<Py<PyAny>>>,
+    callbacks: StartupCallbacks,
     resources: Arc<PythonPortals>,
     pids: RandomPidSecretKeyGenerator,
     state: Mutex<State>,
@@ -395,13 +395,13 @@ impl ScramVerifierStartupHandler {
         config: Arc<ScramVerifierConfig>,
         manager: Arc<ConnectionManager>,
         parameters: StartupParameters,
-        session_factory: Option<Arc<Py<PyAny>>>,
+        callbacks: StartupCallbacks,
         resources: Arc<PythonPortals>,
     ) -> Self {
         Self {
             config,
             manager,
-            session_factory,
+            callbacks,
             resources,
             parameters,
             pids: RandomPidSecretKeyGenerator::default(),
@@ -529,9 +529,7 @@ impl StartupHandler for ScramVerifierStartupHandler {
                 State::ServerFirstSent(exchange) => {
                     let response = message.into_sasl_response()?;
                     let server_final = exchange.verify(&response.data)?;
-                    if let Some(factory) = &self.session_factory {
-                        initialize_python_session(client, factory, &self.resources).await?;
-                    }
+                    self.callbacks.open(client, &self.resources).await?;
                     client
                         .send(PgWireBackendMessage::Authentication(
                             Authentication::SASLFinal(Bytes::from(server_final)),

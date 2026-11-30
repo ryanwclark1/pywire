@@ -55,13 +55,14 @@ from __future__ import annotations
 
 import abc
 import asyncio
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from os import PathLike
 from typing import Generic, Literal, TypeAlias, TypeVar
 
 from pywire._pywire import serve as _serve
 from pywire.auth import AuthSource, LoginInfo, OAuthConfig, ScramVerifierSource
+from pywire.errors import ErrorInfo
 from pywire.query import ExtendedQueryHandler, SimpleQueryHandler
 from pywire.session import Session, SessionConnection
 
@@ -69,6 +70,16 @@ AuthMethod: TypeAlias = Literal[
     "trust", "cleartext", "md5", "oauth", "scram-sha-256", "scram-sha-256-verifier"
 ]
 """Values accepted by `serve(auth_method=...)`."""
+
+StartupHook: TypeAlias = Callable[[LoginInfo], Awaitable[None]]
+"""Authorize an authenticated login before the session is opened."""
+
+CancelHook: TypeAlias = Callable[[int], Awaitable[None]]
+"""Observe a routed cancellation by backend process ID."""
+
+ErrorHook: TypeAlias = Callable[[LoginInfo, ErrorInfo], Awaitable[str | None]]
+"""Observe a handler error and optionally replace its primary message."""
+
 
 S_co = TypeVar("S_co", bound=Session, covariant=True)
 
@@ -131,6 +142,9 @@ async def serve(
     tls: TLSConfig | None = None,
     scram_iterations: int = 4096,
     server_parameters: Mapping[str, str] | None = None,
+    on_startup: StartupHook | None = None,
+    on_cancel: CancelHook | None = None,
+    on_error: ErrorHook | None = None,
 ) -> None:
     """Run the Rust accept loop on a TCP address or a Unix socket.
 
@@ -166,6 +180,9 @@ async def serve(
         tls_client_ca=tls.client_ca if tls else None,
         scram_iterations=scram_iterations,
         server_parameters=dict(server_parameters) if server_parameters is not None else None,
+        on_startup=on_startup,
+        on_cancel=on_cancel,
+        on_error=on_error,
         _shutdown=shutdown,
         _unix_path=unix_path,
     )
@@ -182,4 +199,13 @@ async def serve(
         raise
 
 
-__all__ = ["AuthMethod", "SessionFactory", "TLSConfig", "UnixSocket", "serve"]
+__all__ = [
+    "AuthMethod",
+    "StartupHook",
+    "CancelHook",
+    "ErrorHook",
+    "SessionFactory",
+    "TLSConfig",
+    "UnixSocket",
+    "serve",
+]
