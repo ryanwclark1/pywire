@@ -40,9 +40,10 @@ copy_in]` is fine; `[copy_in, copy_in]` is not.
 ## COPY TO STDOUT (server → client)
 
 Return `Response.copy_out(chunks, columns=n, format=Format.TEXT)`, where
-`chunks` is an async iterable of `bytes`. Each chunk becomes one `CopyData`
-message and counts as one row in the `COPY n` tag, so **yield one row per
-chunk**.
+`chunks` is an async iterable of `bytes`. pgwire skips empty chunks. It sends
+one `CopyData` message for each nonempty chunk and counts it as a row in the
+`COPY n` tag, so **yield one row per chunk**. The binary trailer has its own
+`CopyData` message and is excluded from the row count.
 
 ```mermaid
 ---
@@ -53,14 +54,16 @@ config:
 ---
 sequenceDiagram
     accTitle: COPY TO STDOUT message flow
-    accDescr: The server enters copy-out mode, streams a data message for each chunk from the async iterable, and reports the row count.
+    accDescr: The server enters copy-out mode, streams nonempty chunks from the async iterable, and reports the row count. Binary output includes a trailer.
     participant C as Client
     participant S as pywire
     C->>S: COPY TO STDOUT
     S-->>C: CopyOutResponse
-    loop Each chunk
-        S->>S: Read next chunk
+    loop Each nonempty chunk
         S-->>C: CopyData
+    end
+    opt Binary format
+        S-->>C: CopyData trailer
     end
     S-->>C: CopyDone
     S-->>C: COPY n

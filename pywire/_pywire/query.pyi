@@ -91,10 +91,11 @@ class Response:
 
     @classmethod
     def copy_out(cls, chunks: AsyncIterable[bytes], *, columns: int, format: int = 0) -> Response:
-        """Answer `COPY ... TO STDOUT` with `chunks`, one `CopyData` per chunk.
+        """Answer `COPY ... TO STDOUT` with `chunks`, an async iterable of bytes.
 
-        Each chunk counts as one row in the `COPY n` tag. For binary format
-        put the PGCOPY header in the first chunk; the trailer is added.
+        Each nonempty chunk becomes one `CopyData` message and counts as one
+        row in the `COPY n` tag. For binary format, put the PGCOPY header in the
+        first chunk. pgwire appends the trailer and excludes it from the row count.
         """
 
 def _test_drive_handler(handler: object, query: str) -> Awaitable[list[tuple[str, str]]]: ...

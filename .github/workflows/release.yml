@@ -39,7 +39,8 @@ jobs:
               raise SystemExit(f"tag {tag} does not match Cargo.toml {cargo} and pyproject.toml {project}")
           packages = tomllib.loads(Path("Cargo.lock").read_text())["package"]
           pgwire = next(package["version"] for package in packages if package["name"] == "pgwire")
-          reviewed_pair = f"Reviewed for **pywire {project}** and **pgwire {pgwire}**."
+          upstream = f"https://github.com/sunng87/pgwire/tree/v{pgwire}"
+          reviewed_pair = f"Reviewed for **pywire {project}** and **[pgwire {pgwire}]({upstream})**."
           matrix = Path("docs/feature-matrix.md").read_text(encoding="utf-8")
           if reviewed_pair not in matrix.splitlines():
               raise SystemExit(f"Review docs/feature-matrix.md and update its version line to: {reviewed_pair}")

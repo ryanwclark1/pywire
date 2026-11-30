@@ -1,9 +1,9 @@
 # pgwire and pywire feature matrix
 
-Reviewed for **pywire 0.42.0** and **pgwire 0.42.3**.
+Reviewed for **pywire 0.42.0** and **[pgwire 0.42.3](https://github.com/sunng87/pgwire/tree/v0.42.3)**.
 
-[pgwire](https://github.com/sunng87/pgwire/tree/v0.42.3) is the Rust implementation.
-pywire builds it with the `server-api-ring` feature and exposes selected server
+pgwire is the Rust implementation. pywire builds it with the
+`server-api-ring` feature and exposes selected server
 capabilities to Python. The pgwire column includes APIs that require other
 Cargo features. See [Versioning](versioning.md) for how the versions track
 one another.
@@ -17,7 +17,7 @@ one another.
 | Stream query results | A stream of encoded rows | [`Response.stream`](guides/streaming.md) from an async iterable of rows |
 | Text and binary field values | Field format codes and PostgreSQL type OIDs | [`Format` and `Type`](guides/types-and-formats.md), including custom nonzero OIDs |
 | COPY FROM STDIN and TO STDOUT | `CopyHandler` and COPY responses | [`Response.copy_in` and `Response.copy_out`](guides/copy.md) |
-| Bidirectional COPY | `Response::CopyBoth` | No `CopyBoth` response |
+| COPY BOTH API | `Response::CopyBoth` and Rust handler hooks | No `CopyBoth` response |
 | Custom PostgreSQL errors | `PgWireError::UserError` and `ErrorInfo` | [`UserError(ErrorInfo(...))`](guides/errors.md) carries a SQLSTATE and error fields |
 | SQL execution and storage | Supplied by the application | Supplied by the application |
 

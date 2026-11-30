@@ -44,7 +44,7 @@ planner, storage, and transaction engine, run PostgreSQL itself.
 A test can use a client package and pywire together. For example, run a
 pywire server with a test handler, then connect to it with Psycopg.
 
-## What happens on a connection
+## What happens on a connection { #two-phases }
 
 ```mermaid
 flowchart TD
@@ -85,10 +85,7 @@ pgwire — and therefore pywire — is layered:
 | `api`       | Handler traits (`pywire.auth`, `pywire.query`, `pywire.copy`) | servers: implement the handlers   |
 | `tokio`     | Server bootstrap (`pywire.server.serve`)            | end-to-end use: bind a port and accept connections |
 
-## What pywire does not give you
+## Next steps
 
-- **A database.** pywire is the protocol surface. The query execution, the
-  storage, the catalog — those are yours to provide (or to delegate to
-  another database).
-- **A client.** Use `psycopg`, `asyncpg`, or any standard PostgreSQL
-  client to talk *to* a pywire-powered server. pywire is the server side.
+Run the [quickstart](quickstart.md) to connect a client to a Python handler,
+or check the [feature matrix](feature-matrix.md) for a specific capability.
