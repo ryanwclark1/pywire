@@ -71,6 +71,27 @@ sequenceDiagram
 
 ## Formats
 
+Use [`CopyRowEncoder`](../api/copy.md) to produce one row per chunk using
+PostgreSQL's default text, CSV, or binary format. The encoder handles the
+default delimiters, NULL markers, and escaping. Use `encoder.wire_format`
+in the COPY response. In binary mode, prepend `encoder.header` to the
+first row when using `Response.copy_out`, which appends the trailer. When
+writing an entire raw COPY stream, write the header and trailer explicitly,
+including for a zero-row binary stream.
+
+```python
+from pywire.copy import CopyRowEncoder
+from pywire.query import Response
+from pywire.types import Type
+
+encoder = CopyRowEncoder([Type.INT4, Type.TEXT], format="csv")
+
+async def chunks():
+    yield encoder.encode([17, "labeled, correctly"])
+
+response = Response.copy_out(chunks(), columns=2, format=encoder.wire_format)
+```
+
 pywire does not parse COPY data. For `format=Format.TEXT` (also used by CSV),
 rows are lines in PostgreSQL's text or CSV COPY format. For
 `format=Format.BINARY`:
@@ -85,6 +106,29 @@ rows are lines in PostgreSQL's text or CSV COPY format. For
     then the error. That's upstream pgwire behavior; libpq-based clients
     report it as a protocol error rather than the original SQLSTATE.
     Validate the export before you return `copy_out` where you can.
+
+## How COPY BOTH works
+
+PostgreSQL uses COPY BOTH for replication. After sending
+`CopyBothResponse`, the server and client can each send `CopyData`.
+Sending `CopyDone` ends that sender's stream. The peer can keep sending
+until it finishes its own stream. An error aborts both directions.
+[PostgreSQL protocol flow](https://www.postgresql.org/docs/18/protocol-flow.html#PROTOCOL-COPY)
+
+```mermaid
+flowchart TD
+    accTitle: COPY BOTH message flow
+    accDescr: The client and server can send data concurrently. After either sends CopyDone the other side can continue until it also sends CopyDone.
+    duplex["CopyBothResponse<br/>Client and server can send CopyData"]
+    duplex -->|"Client sends CopyDone"| out["Only the server can send CopyData"]
+    duplex -->|"Server sends CopyDone"| in["Only the client can send CopyData"]
+    out -->|"Server sends CopyDone"| done["Return to command processing"]
+    in -->|"Client sends CopyDone"| done
+```
+
+`pywire.messages` can encode and decode `CopyBothResponse` and the data
+frames. Live COPY BOTH in the server awaits a pgwire release that reads
+and writes concurrently. See the [feature matrix](../feature-matrix.md).
 
 ## Runnable example
 

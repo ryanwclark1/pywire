@@ -5,7 +5,19 @@ the [`pgwire`](https://crates.io/crates/pgwire) Rust crate to Python. See
 the [docs](https://ryanwclark1.github.io/pywire/) for the user guide.
 """
 
-from pywire import auth, client, copy, errors, messages, query, server, session, sync, types
+from pywire import (
+    auth,
+    client,
+    copy,
+    encoding,
+    errors,
+    messages,
+    query,
+    server,
+    session,
+    sync,
+    types,
+)
 from pywire._pywire import supported_protocol_range
 from pywire.types import Format, Type
 
@@ -15,6 +27,7 @@ __all__ = [
     "auth",
     "client",
     "copy",
+    "encoding",
     "errors",
     "messages",
     "query",

@@ -100,6 +100,7 @@ nav:
       - pywire.query: api/query.md
       - pywire.session: api/session.md
       - pywire.types: api/types.md
+      - pywire.encoding: api/encoding.md
       - pywire.copy: api/copy.md
       - pywire.auth: api/auth.md
       - pywire.errors: api/errors.md

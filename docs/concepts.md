@@ -36,7 +36,7 @@ planner, storage, and transaction engine, run PostgreSQL itself.
 
 | Package | Role | Use it when |
 | --- | --- | --- |
-| pywire | PostgreSQL protocol server | Other programs need to connect to your Python service as a PostgreSQL endpoint. |
+| pywire | PostgreSQL protocol server and [native client](guides/client.md) | Other programs need to connect to your Python service as a PostgreSQL endpoint, or your app needs to send and receive protocol messages directly. |
 | [Psycopg 3](https://www.psycopg.org/psycopg3/docs/) | Synchronous and asynchronous PostgreSQL client | Your Python app needs a DB-API driver to query a PostgreSQL-compatible server. |
 | [asyncpg](https://magicstack.github.io/asyncpg/current/) | PostgreSQL client for asyncio | Your Python app needs an async client with PostgreSQL-specific types and prepared statements. |
 | [SQLAlchemy](https://docs.sqlalchemy.org/en/20/intro.html) | SQL toolkit and ORM | Your app needs query construction or object mapping on top of a database driver. |

@@ -1,9 +1,9 @@
 # Types and formats
 
 Every column and parameter on the wire has a PostgreSQL **type OID** and a
-**format code**. pywire never converts values: rows and parameters are
-`bytes` already encoded the way the client expects. You choose the OIDs and
-formats; pgwire writes them verbatim.
+**format code**. The response and parameter APIs accept encoded `bytes`.
+You can supply bytes directly or use the encoding helpers for common
+Python values. pgwire writes the selected OIDs, formats, and bytes on the wire.
 
 ## Type OIDs: `pywire.types.Type`
 
@@ -45,6 +45,27 @@ protocol, the client's requested result formats arrive as
     For `text`, `varchar`, `name` and `bpchar` the binary and text encodings
     are both the UTF-8 bytes, so returning text cells under a binary format
     code is correct. `prepared_statements.py` relies on this.
+
+## Encode rows and parameters
+
+`encode_row` uses each column's `FieldInfo` to encode a row for
+`Response.query` or `Response.stream`. `encode_value` encodes a single
+value for a result field or a bind parameter.
+
+```python
+from pywire.encoding import encode_row, encode_value
+from pywire.query import FieldInfo, Response
+from pywire.types import Format, Type
+
+fields = [FieldInfo("id", type_id=Type.INT4), FieldInfo("label")]
+response = Response.query(fields, [encode_row(fields, [17, "a label"])])
+binary_parameter = encode_value(17, Type.INT4, Format.BINARY)
+```
+
+The helpers support booleans, integers, floats, UTF-8 strings, bytes for
+`bytea`, serialized JSON strings, UUIDs, dates, times, and timestamps in
+both formats. They accept `Decimal` for numeric text. For other types,
+including custom OIDs and binary `numeric`, pass your own encoded bytes.
 
 ## Parameters
 
