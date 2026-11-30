@@ -1,0 +1,98 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:48e2c453c56193cd99dafbbf81f1b157bedfd525323983ca2953dccc1039a434",
+  "claims": [
+    {
+      "id": "claim_c869767857c04730bbbeb8491b5bde08",
+      "statement": "Importing the native module initializes the shared multi-threaded Tokio runtime and registers the errors, messages, auth, query, server, types, and internal runtime submodules.",
+      "evidence": [
+        {
+          "resource": "repo://src/lib.rs#L25-L36",
+          "version": "repo-lines-v1:sha256:6f48943cf75e5476475b957b4b6b33fed422f563525aaa1a0514610fd4e4831a:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFkNjQ4ZGRmYjEwOWE5ZDRhOTEwOWNlZDc5MDIzODFmMmQ3OTA0NGEyMzliMjgzZWVjNjliMTRhZjExMjQ2YjQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ4OTc3MWZlMWI2NjI4ODc1YWEyM2U3ZGJlNGFhNzE0NjFkMDBjZGZiNjZkZGYxMWI5ZDgyMGFjNTg5N2ZkZjYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImVjMWU4MTc1MzkzZjBhZTRjZjBlOWE3MTMzODcxYTY3MGY4YTYxMzRmZWNmN2YxZGE5MDFiNjFjYjBhNzVkN2QiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImE1MjE2MDRiMzVmYzQwYWYwMGNiYTRlZWEyZmQ1ZTJjM2FmMTg2M2IzOTExODVkN2JmNGJiMDllNzJkMGM4YjMifQ"
+        },
+        {
+          "resource": "repo://src/runtime.rs#L30-L34",
+          "version": "repo-lines-v1:sha256:420afdfb6dea401375d66e836968c39de344da6c823722e60a7de17deb2ea40b:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNTdhZGZiOGUzMTE4MjMxMjc3MzViNWU3YzIxNjU2ZjhjOTYxNWE4NDA1NWZmNjViODZiM2JjN2I2ZjIyNDE5OSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDEyY2EzNDVjY2Y3NWJmOWMwODA2YmNlNjk1YmU4ZGU4MDhiNzk5ODQyNTFhN2E1NGQyMDJjZjYxMDFkZDQ1MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiY2Q1ZDViMjRhMGQ4ZTk2OGEwMGE5Nzk5MzU4MGViMGIwYjZmYWQ0MDQzMTYyNDE1MWY0NDE4ODhlNTZjYmM1NCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYTI4ZGNlMTExMTJiMDM2ZDVjM2QxYTYyMDMwZGYxYzRmZWM5Y2VkZmY0YTY2OTFmZmVkMThkYzZjY2UwZWQ2NiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_ff6fb430941e4c01accfa8d30e27e4e8",
+      "statement": "pywire maps PgWireError variants to Python exceptions under Error, ProtocolError, and AuthError, while flattening PgWireError::IoError to Python's built-in OSError.",
+      "evidence": [
+        {
+          "resource": "repo://pywire/errors.py#L3-L12",
+          "version": "repo-lines-v1:sha256:110a03254fc0e3531663227e79373daf401d769064ea787fb128ddc5961beaa5:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVlMzQ2NmJhYTFhNmMyMmU3ZTU1YjhlMjdhYTA0NDIxNWU4Y2RiMGUwMDQ1NGVkZmIwZTQwZGUzNGM3MTYxOTIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEzMDNlY2RkNGE0ZDEwZjE5YzczZmQ0MmZkMTI0MzdmZDMzNTRhODI2ODE2MDVkYTUyNTVhOTdhMzkwNjhkYmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjoyLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjIzZDU0ZWY3NWFlOTI4OTMwMmNkZWVkNjI2MDBiODc2YWFiMjg4ZWJhZmE4ZDZhNzUwMTIwNjBhN2NhYzI0OTkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjUxZjMxOGViZTI0NTJiNGI0NWQxNzlhY2IyYzYyMjMyNTE1ODE4NThjOWEyZDM3MWVjMDBhMjY1ZDhjY2RhM2YifQ"
+        },
+        {
+          "resource": "repo://src/errors.rs#L1-L13",
+          "version": "repo-lines-v1:sha256:6b0f7fbbff08991a2d620a6888112f40d4707ca7cdf2ebd5b94ae93e451bbe88:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImYwOTY4MzZhNmE2N2MxNjFhMmEwYmYxYmIwMTM4NDUyYTgxZWI0YWIwZGVjNjczYzU0ODk4MmViYmQzYTI0NzUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImYwNjU3MzdlMDcxZjlmYmNkZjU0YjhhZDM4ZTY2ZTRiNmYxZjlmYTFjMDFlZDZhZjlkOTY2NGQyMjJhOTY0MDMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjRkODNlODcxYTkzYWZmNzY0ODkyNGZlNmJmZTJjMDFlMDJjNDFiMjhmYmZiNDkyM2Y1ZjE0MjQ1ODk5NjllMGQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_f813da9c352340d6b0c884457ba7a78f",
+      "statement": "The messages module registers simple and extended query, COPY, startup and authentication, and asynchronous codecs. The shared decoder maps upstream decoding errors to Python exceptions and raises ValueError for a frame reported as incomplete.",
+      "evidence": [
+        {
+          "resource": "repo://pywire/messages.py",
+          "version": "repo-file-v1:sha256:98e7612eff0d602874431778caeb5bce77c0d9f1572ba4efe1cb166c25cd9c19"
+        },
+        {
+          "resource": "repo://src/messages.rs#L547-L566",
+          "version": "repo-lines-v1:sha256:ee87b48f2c2babc008adafa3c563f4277fcb51f956b24e46243aadb6909f5b4f:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRkMmU0NTlkZTY3ZjZlZTBkODhlOGI0NTk0N2RjMThlYjkxYTkxZTFlYTcwMDQ2MjAyMDhlNmUwOGI0NWQ4MzkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ4NGU4NTFmMTBkNzZhYmI1Yzc2ZjMyOTNjNGYyYTlmYjMzN2Y0YjgwNTNhMjQ5ODQ4YmUxOTU3YWMxNTY5MDQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdiMDNkZTBjMjVjMWFlZTUzNjc5MmQ1M2Q0ZjIwNmU0NGFiMzc5MGUxZmFhY2QyZjFhNDY5ZmQwNGM0NDk2ZDEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjM1ZjZmNDY2ZTU5Y2ZjMzA3MDNjNDVmNzJhZjY1ZGU1NGFjMzYzZDM1NGNjMWEzMzMwMzUwYWNkNDUyNDM0YzQifQ"
+        },
+        {
+          "resource": "repo://src/messages.rs#L60-L69",
+          "version": "repo-lines-v1:sha256:21830e1e746be86e534860a6ea7f042f961382373485756520091590cdd37e24:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAzODBmMzE4MzlkZDY0YzNkZDYyOTUwMTZhN2ZhODgzNTRlZDRjNDIyODhlZDZmZTY5MmNmYTVhMGUyZTNmMzAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdkZDQ1MmZjOGQyZTEyNjA1MjBmYzk3YjU0ZjEyMTczNTFlNWE5ZDYwZWJiZTY3ZTA0M2FlNjJiN2M1OWY4OTIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjhhZGRlYjc3YzBmN2FiOTI4YmEwNmNlNTY2NTY5MDhlMDJkOGQzNGYyYTQwYzM4Y2M2M2I0ODA0N2Y1MjMyNGEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_028f630c51954f838c4c7511d8053bcc",
+      "statement": "The extension targets abi3-py311. Its binding rules require owned wire messages and query results across the language boundary and preserve PostgreSQL type OIDs and format codes.",
+      "evidence": [
+        {
+          "resource": "repo://BINDING_STRATEGY.md#L8-L16",
+          "version": "repo-lines-v1:sha256:cf824ffddcaec878a54df51df6ad05d289462d638d5254c7a00fcefc5fdb4298:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNWE3OWIzZTczOTljNzU4MGUxZTk5NTA0MTJmOWUzMzhhMWRhY2Y2NjllYzEwODhhNmMzZTBhMzYwOWZjZjgyMCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMzhmNjA2ZTQyYWE2NmY5MjI1MTJiODZlMjI1YzQxYTc3ZTEwNzhhYTM0Mjc0ZjAyYWU0MjlkNmEzYjZmYTM4MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMzliOTk1MDgyMmMyMjBiMTQ3Nzc1YzQwNzJmNDJiMWQ0ODEzNDM5MjA0MjlmY2U3NTkxNDc1YTA5MmU2N2E0OSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiN2JjY2YxOTdhZTAwMDU1Y2MyZGE0ZTViNjYxNjRhM2JiYjY3NjE5YTM0NGJlNTdkZmRmNjE4YTZkNWY2YWNiOCJ9"
+        },
+        {
+          "resource": "repo://Cargo.toml#L7-L19",
+          "version": "repo-lines-v1:sha256:c74c41d5021dd3cf0aa32cf58cde4482385ef8fc3948674c7f916896511d445e:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM4NDM1ZWY1OTRmMzM3MDczMDdjMWZlNTliMDE3ZjIxMWU5ZWU4YTE1YzgyZGQ1ZWFiMTliNzY3YTZmNzRiZTgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFhMzVjMTM4YjA2ZjA4ZTgwNWNjNzdkMWQyZWJmNGI1ZTc0NmZhYzhlMTQ5ZTAyNTY5ZjVjNmNkYWIzNDlkMWUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZiYTdiM2M3ZTY0YzNkNThhZDRmZDdiN2ExZWRkYWJjMjMwNTk3MjdmMTUwMzc1YTg5ODNlMmYzZDBlOTEwZDYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImRhNmE2NGZmYmFhN2ExZGI1OGJiZTliYWEzMmVjY2Q1MDk3ODE0NWYwODlhOTEyYWQ0MGFlYzYxYzFiNmZmYzEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_efdc38615ff149619b2405615e825440",
+      "statement": "Pure-Python modules carry inline types while pywire/_pywire supplies native extension stubs. CI runs mypy, pyright and stubtest against the built extension.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/ci.yml#L47-L56",
+          "version": "repo-lines-v1:sha256:46b9c56dca3f3b85eb3f12891f73ea9289284ebd0cca46485b4f2a4ecb67fcdb:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImYxZjViMGFiNWQ4YjM0Mzc1OWE0Yjg3YmQ5MjBmNTg4MDAyZTRkOTM5MTJlZDQyODMwNzA5ZGRkZTBiZjE3YzgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjYzNWYxOWRmZmYwZjNmN2YzYjQyZTc1ODVkYTY0NWE3ZjkxNzg0ZmEzMWNkMDdkMjM4YTMwMDQzMmIxZmMzMDIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjE1NTc5MWRmNTE4ZWQ0N2E1YmRkNzdlNzFkN2E0MDk0MTNjMDdmMTM4ODZiMTBmNjUwZDZkMTlmZDEwOWE1NDQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjIyMTk4Mzc2MGQzZGRjYjVhYmZmOGFiNjc4NWIyY2UyYTQ1NzU5ZTY3MzRhMmE3MWVkMmNiOWJhOTc4MDdhYmMifQ"
+        },
+        {
+          "resource": "repo://BINDING_STRATEGY.md#L17-L20",
+          "version": "repo-lines-v1:sha256:29d2a315e554feea09fc66076199c039231e87ee4449190f1e10fd7e03a331ac:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOTEyNmI2MjFlYmY2MzgyNDAxZmIwNmE0Y2I5MDU4NzgyMzI2ODdmOWMwZjQ2MWFlMGU1MTgzYjg2N2EzNmYxOCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZDE2YzYzZjQ2ZmJkZDA5YWRhYzE3MzJmYWU2ZWZlMjNhMDY5ZmQyNWM1OGRjMGNkZTNiZDZkOGZiMWE0M2QyYyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMDBiMzE4MzM1NTFjNDgyOGNkZmU4ZWE1ZDc4MjE4Y2FlYzZhN2RiYmJkMDc3NWE2Nzc4MTc3MGU4NTc1MGE5NCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMjM4MTIxOGRjNjE3ZjRhNjlkOWFjY2VjYjhjMmJjMTE5ZWZiM2UyOTkyNDk3MTZmMDY2NDFjZDc5ODg1Yzk5ZSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_a393193dd8284f0484cba9d1c6b7b772",
+      "statement": "Raising UserError with an ErrorInfo instance in a Python handler preserves the supplied PostgreSQL error fields, including SQLSTATE.",
+      "evidence": [
+        {
+          "resource": "repo://src/errors.rs#L369-L379",
+          "version": "repo-lines-v1:sha256:4ead14f46563f540c7616bf50ec3a6a32839de58b03a86a303f1451154d71dfe:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMwNTdmNzJmOWQzOTliNDE3YzBlMTQ2OTcyOGM5ZTIwYWNhMDA1MmY5MjFlMmMyYzk1ZDNiNWUzYTU2YWE3NTIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU2YjA0NDkxNDY5NzIyZTgzNjNhOTRlNDA0NDUzOGUwMTNhMmEyMTdlMzZiMWU1NjhiYTYwYWNiN2I0YzhmMmUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImRjMDU3NmQwNTRmODlhZjQyODgxMmQ0MjJiZDM2N2M2ODk4YWM1NDBlODg2Yzc1ZWQyOTg1YzVjOGQ0ZTNlYWUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjY1N2I1NTgxODE2Zjc3ZGEyM2JhY2U4YTI3M2Q1ZjVmMzUxZTUwODU3YzAzODdlNWU1MGUzZjBmNTU2YjZmMmEifQ"
+        },
+        {
+          "resource": "repo://tests/test_errors.py",
+          "version": "repo-file-v1:sha256:914c9d12142c5ce32489c65fe498ef49d79ee5621f8de279bab82c9c82a33aeb"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-30T00:05:35.165Z"
+  }
+}

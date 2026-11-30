@@ -1,0 +1,88 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:deff077f541c47a3ea56b2fef241f4dd433efc8c8316321938ab2e508f9b7c00",
+  "claims": [
+    {
+      "id": "claim_07b6d562ca6649b587a16db6e802e8b7",
+      "statement": "The server supports trust, cleartext, SCRAM-SHA-256, and stored SCRAM verifier authentication. With the default options and no auth source, the server uses trust. TLSConfig requires TLS by default when configured.",
+      "evidence": [
+        {
+          "resource": "repo://pywire/server.py#L108-L118",
+          "version": "repo-lines-v1:sha256:1495c8a82e3697824b0253b3f6021c06e7382aa12caa7ef6e284be0e28ecaa1b:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFjOWYyOTE0YTZjZmYzZjk3MDM0M2M2N2ViZjE0YzhjYTA5MmYxYjg1YzUyMTJmOWQ0MzRjNDEwODgwMjE5YTIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ4NWMwMjMyMGI2MDRhNWRlMjAxZmZiNGRmYTViOWY4NjE5ODEzZGJkMjA3NzM2YWExNmY4MDk1MTA2NTZlOTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjlhZTFhMzgxOWE4MTI5YjhmNjY3ZjlkNzAxNDhlODg5ZmUwN2NkMmNjODJkMGI5NWJmN2MyMWEyMGM3MzNhMDEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijc4MmI0ZGY2YmU4NTFjNmRkN2UxNmFjNjMxN2UwZjYxMmU2ZGUwYWJmZDg5ZjA4ODY4NzA3NmRjMzUyNzEzN2EifQ"
+        },
+        {
+          "resource": "repo://pywire/server.py#L66-L87",
+          "version": "repo-lines-v1:sha256:9a8b4a6a13eab34b98057f823b5e242c6553f45a5da596da97535d82ecdea26f:eyJzZWxlY3RlZExpbmVDb3VudCI6MjIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ2M2MyYjIwMjhmMzNmMTFjMWEwNmVhN2Y0MzhkN2ZmN2Q5NzIwMGE5YmUzY2VjYzllY2E1OGVhMTNmODM0OTgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjcyNTQxYWU4NGY4OTIyYWY5MTk0MGUwMjIxMTdjN2ZiMDZkZWJhOGIxYmNmNDZmYjk0MjAyZGU3YzljNzI3ZTAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImE3MzIzZThiNjYyMjRiYzk1ZWQwYTEyOWQwY2Q1NDkxMzQ3YmVmODk3NGI1MTEzY2M3NjhiZWM1YzZkMTExYzEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjZlZDRkODFjMTA2MTlhZWUxOTkzMDczYjVjNDMwYzU2NjkyZWJhZDgzOTQ0N2JhNTY1MDJkZDAyMDU2ZGNjNjgifQ"
+        },
+        {
+          "resource": "repo://src/server.rs#L469-L488",
+          "version": "repo-lines-v1:sha256:ea83ce78e05cb3cb1bcc34339e3088a3d5281eafa79679c0e2e4d20eba1973c2:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImUwYjI0NDNiYzEwZTIyNmE1MTQyMjlkNzJlMTZiZDdmZGZiYzU5NjZkNmYwYzlkMjNkMDU4Y2Y3ZmMwMmVmMmUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFlZmJmNGY4Yjk3MzdmMTdkNDgyNzgxYWY2NzBkMjE1YTk0OThkZjU2YjRmZDk5OTNhOWQ2MDQzZGI1NTAzMTYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImRlNTBkZTJiZTFhNTkxZThkZDEzMmZkMzhhZjBmMDVkM2UwODY3Mzk3NmUyYWYwZTUxYzFmN2I1NTIxOGQyZTAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQyMmUwMGRlMjAxZTYwZmJkMDU4ZDMwYjUyY2Y0MjNmNDIyOWExMWE5OTJiZTU3ZmU5NTcxNmE5OGQwNjliOTIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_7b5383fa3c4947ea995938dd8260b945",
+      "statement": "AuthSource.get_password receives an immutable LoginInfo with startup user and database, remote host, optional TLS SNI, and client certificates. It returns a Password or raises AuthError to reject the connection.",
+      "evidence": [
+        {
+          "resource": "repo://pywire/auth.py#L37-L55",
+          "version": "repo-lines-v1:sha256:47fcf9768f793c157bc46d257f77310bfe52e3dbf7f12e73d6ac4f3b7b5a3d38:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI4M2RiNjFkNDU1YjkyMzliMjIwMWE3MzliMTI0MzQ4NmUwNDEyMzEzZDFmNjViYjUxZThmZjczNmJlZjg0NTEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjlmZmQ3M2M4NWRhYzY5ZTVkNTEzMzFjOTg0NDNkN2QyYThkODQ5YWU5MjdlMTVmNjY1NjY2ZmNmYWI4YzYwNGEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjAyYTc3Yzg2OTE0ZTg4YTJlZDQ0NjY0OGIxNzk5OTNkODI1MGYzN2IyOTFiZDhmYzRiMTkwNjM4MTNlMTkyN2QifQ"
+        },
+        {
+          "resource": "repo://src/auth.rs#L104-L117",
+          "version": "repo-lines-v1:sha256:4889879cca47fce334c11cd9dda5967a343944f08ce75b3cb04e20ee9a33bab7:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM3NGY1YjgwYzczM2Y2MTlkYzk5OGVlZjhlYjQ0OWY0NWFjZjNhMjM4ZTI3OWYzYThmNGY3MGUxZDhlOWRiM2QiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ4OTNmNDBlMzc4MWViODk2YzgyZDA0NmEwODA2N2ExMWUzNWNkZjJmMWRmYWYyNmZlYTkwYjhkYjY2NzY0MTMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjE5ZTc2MzU1Y2YxMTk5NDgwYzNmOTk4MzZiMTQ4NmM4NDFkODkxZmFhZDkwNGM2MDhlMDkzMDIyZDM3NTdhZWUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjM5NWZmOGI0MjU1YWFmMDZkZDQ4MWYwYzBlYjBlYTVkYzJkZTZhMjMxYTBiNmQ5ODhhNjE4Zjg1ZjIxZDhjOTkifQ"
+        },
+        {
+          "resource": "repo://src/auth.rs#L39-L52",
+          "version": "repo-lines-v1:sha256:65abc1acbf1564b87c0f033a4bc6daec93979a24af58c505023eb65c82c15774:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU5MTU5OWExZWRkMzgzY2E3MDJlMjMwMWJiYjU3ODE0NjRlZmU3OGE3YWM5MzZlYWNjNzk3OGRkYzBiOGZlN2IiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjRiYTM3ZGU1YzQxNDQ3MTFhNzczNmE1OWIwZmViNmM3MTI1MjNiNzljNDcyNjUzMDkzZjgyYzA2NzNhMjQwNTAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImJkNTM1NmUxNDE0MDMzOTVkZTk1MDlhMzg2ZjUxZGJmZDZiMTRjMWE5Mjg3ZmRlYjlhYTU5NDc0NzM1NDMzMjIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_ceea8adcd4da4d7db5c45a837db08476",
+      "statement": "ScramVerifierStartupHandler checks client proofs using StoredKey from PostgreSQL-format SCRAM-SHA-256 verifiers and runs a mock verifier exchange when get_scram_verifier returns None to prevent user enumeration.",
+      "evidence": [
+        {
+          "resource": "repo://pywire/auth.py#L57-L75",
+          "version": "repo-lines-v1:sha256:1ad8d5fb98469396317834e5ad3ab86c77e6a4f90a0386ad613d38703c06a714:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc1NTgzZTlmMjY2MDQyYjk1ZjFmYTUxYzMwZWQ4ZGQ5ZmIyN2RhYjgxODUxMTY4Nzg4NmJhMDU4MDMyM2MwYjEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjUwZGUyNTg3MTk2MTQ5MjYwNzFjOGZiMTlmZDg2NjE1MDU1NWYxYjAxMzU0ZjhjZDE2MDNhMTA5YTdkZGFlNDAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjM4MzA2YjE3YTFjM2I3MjA4Mzc2OWI4OGM1YjAwN2I5NmEzNWEwNDJmNzllYWI1ODUzMDY3Y2JlZGQ0MWFjOTMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjFhMGE0YzYxZjMyMTlkMzAwYmZjZjQxYzM4MmI5NjI5ZmNmYTE3OTg3MzU1MTM4NjE2OGFkNGUzYmQyNWMxZmIifQ"
+        },
+        {
+          "resource": "repo://src/scram_verifier.rs#L15-L21",
+          "version": "repo-lines-v1:sha256:de9e393af4e5e18d548c68145bfd95f153706a46a9a8aa0d1087fd7c46661000:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNmY2MTgwYzMzZDg4NDU1NGI4YzgxMzYxNmY4N2IyYWI1ZmM2OGM0MjkxNWZlYWQyYzllN2I1ODEwNDcxNzgxOSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjA2NTczN2UwNzFmOWZiY2RmNTRiOGFkMzhlNjZlNGI2ZjFmOWZhMWMwMWVkNmFmOWQ5NjY0ZDIyMmE5NjQwMyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMTNhZmE0MWIwYjRmODdmZmJlN2U5ODYyMGI5MGZjZjZiYWIxNDgxNzRiODgzMDJiNWFhODIzNDhiNjc0MGI0ZCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTY3NmZkMzdlYjkzNjA0YWFlNTU0NmZkMjM3MmE0ZGI1NDM3ZTg0YjI2NWE2MGM5ZTQ1M2E1YTZiMTdjODFiYSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_4c764a41d0e44e978a45d9713ba6b232",
+      "statement": "Setting TLSConfig.client_ca requires the client's certificate chain to match a trusted CA in the configured PEM bundle. Authentication and session callbacks can inspect the verified DER chain through LoginInfo.client_certificates.",
+      "evidence": [
+        {
+          "resource": "repo://pywire/server.py#L72-L87",
+          "version": "repo-lines-v1:sha256:68030b4348cc37098887cf093f0904fcb1829c632fd562d4b98aa41149ba3a31:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY2OWExMzk3NWMyNTZlYzgzMjBlMjAxNjA4M2M5NmRmNjM3Y2EzZDM1YmViZGUyMzE0YmVlM2E0NzExYjU2Y2EiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjcyNTQxYWU4NGY4OTIyYWY5MTk0MGUwMjIxMTdjN2ZiMDZkZWJhOGIxYmNmNDZmYjk0MjAyZGU3YzljNzI3ZTAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImI5MjkwZmFlMDQyYjA4NTkyMTQ0Y2M1MzQxYTM2YzBhZTllNDdhODg0OGQyZWIxNzkzZTQ4ZDVhYWUwZjcyYjkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjZlZDRkODFjMTA2MTlhZWUxOTkzMDczYjVjNDMwYzU2NjkyZWJhZDgzOTQ0N2JhNTY1MDJkZDAyMDU2ZGNjNjgifQ"
+        },
+        {
+          "resource": "repo://src/server.rs#L390-L430",
+          "version": "repo-lines-v1:sha256:dae69f7d9293d1ed8f732c17217d96663c4058d47212853de5fd4bd6f4da6484:eyJzZWxlY3RlZExpbmVDb3VudCI6NDEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZkYzUwNThlMzMyMDFmMDRkZjE4OGVkOTFmNTllZDU1ZTE2MTg2ZjFjMTZjYzgwNjYzNDNiN2E4ZTFjODQ0MzEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM2OWJmZGQ0YzEyMGUxMzBhYTJkYWY2Zjg0YTczOWE0MzBiNDM4YTRlYzBmM2E1ODhiNDcxYTMyNjgxYzVlN2YiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImFhZWU2YWY4ZTkzYjdiZDU2OTc1MWY1MThhNTA5NGRiYTBmNWNmMDk0NGMzMTYxZDRjMzQyZjU5ZThlYWZjMzEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjgzZTlkYWU1NDA4YzZhYWZjM2IzMGFjNzUwMGFjY2QzOTIxYTVhZmM4MjMyZWI3OWI2ZDY0MWNjOTBlODRmOTMifQ"
+        },
+        {
+          "resource": "repo://tests/test_server.py#L1669-L1702",
+          "version": "repo-lines-v1:sha256:9206c648a86bf444acf4e6a3ea8bc1bc3d7f9466ba929f595033fc42aa9a1e18:eyJzZWxlY3RlZExpbmVDb3VudCI6MzQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjExYTFhOTY2M2E2NWU3ZTU2MmE5Y2RiMTlmMzg2YTZhMjlhMGFmZjgxMGNhZGZiZTVmY2FiOTQwZjFmMGJjNDEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNiZGVjYWM5ZjQ3NzMwOGQwZGY4ZjQ4MTJiMTZkYTQzYTNmNTk3MzQ3YTY4ODQ5Yzc0NzRiOWE5ZmU5ZWE1ZGYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImE5YzdjZDZmMGUwZTBiMzExNzQ3M2QxOGQxMjQ1ODFhMmM0NWQyZTA3NmIyZjVjMzE1ZjUwNDI1MTBmMTMyMmMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjdkM2IxZWFhOTNmZjM3ZjA3Yjk1NjllYzI1YWM0MGMyMzRiMDU4YTJjZDljZGI2NmU3NmU3MmE0NTcyNTg3MmIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_71ba6822c81246f9a1051acc553ffca7",
+      "statement": "In stored verifier mode, the server opens the Python session after a successful SCRAM proof and before sending startup success, so the factory can reject the session.",
+      "evidence": [
+        {
+          "resource": "repo://src/scram_verifier.rs#L519-L546",
+          "version": "repo-lines-v1:sha256:271322c3064ad533e823f28d77c6e63365f0dca13b0d675af610f4a96474e01f:eyJzZWxlY3RlZExpbmVDb3VudCI6MjgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjljNmMzNTc5Y2NlZjNkNDE5NDE2NjBlODQ5MTUyNjhiMmJmMzNiZWZjZWVkOWZhY2RiZTA0MTA4YmRlMzZhNjQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQwMDc4NDM0OTY4NGQ0ZWNmYWE0NjllYjhkNjQ4OTFmOTljZWJlZDFjOWZlZjUxYjRiNzNjNDAwNTQwYmI5NWMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUyYjExNzIzZDFkZThhYzMxZWI3ZmE2MDg1MzM3ODBkMzA0MTlmMGJiMzU0YjFiNDMyYmRkZTVkMDNlMGUwMTciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImIzNmViOTk5Mjc4M2EyYjYwNTEwYWQ1ODUyYmEyYWExYzM4YWVmZTc5YmU0OTAzMGNkMGQzY2UwNGQyY2FjOWMifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-30T00:05:35.165Z"
+  }
+}

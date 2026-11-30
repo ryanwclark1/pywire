@@ -1,8 +1,16 @@
 /target/
+.venv/
+.worktrees/
 **/__pycache__/
+*.py[cod]
+*$py.class
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+.cache/
+**/.cache/
+.serena/
+.hypothesis/
 .coverage
 .coverage.*
 /python-cov.xml
@@ -11,5 +19,8 @@
 *.profdata
 htmlcov/
 /site/
+.env
+.env.*
+uv.lock
 
 /pywire/*.so
