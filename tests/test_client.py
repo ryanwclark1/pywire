@@ -108,6 +108,9 @@ async def test_cancel_uses_independent_connection():
 @unix
 async def test_real_postgres_extended_query_and_transaction_state():
     async with await pywire.client.connect(os.environ["PYWIRE_TEST_POSTGRES_DSN"]) as conn:
+        assert (await conn.prepare("")).fields == []
+        await conn.bind()
+        assert await conn.execute() == pywire.client.Execution(None, [], False)
         await conn.simple_query("BEGIN")
         assert conn.transaction_status == messages.TransactionStatus.Transaction
         prepared = await conn.prepare("SELECT $1::int4 AS n", name="s")
@@ -381,11 +384,14 @@ async def test_rejects_startup_handshake_on_cancel_socket(
 
 @unix
 async def test_raw_receive_updates_server_parameters_without_discarding_the_message():
+    notification = messages.NotificationResponse(123, "channel", "value")
+
     async def reply(_: bytes, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         writer.write(
             messages.Authentication("ok").encode()
             + messages.ReadyForQuery(messages.TransactionStatus.Idle).encode()
             + messages.ParameterStatus("application_name", "changed").encode()
+            + notification.encode()
         )
         await writer.drain()
         await reader.read()
@@ -394,6 +400,105 @@ async def test_raw_receive_updates_server_parameters_without_discarding_the_mess
         async with await pywire.client.connect(dsn(port)) as conn:
             assert await conn.receive() == messages.ParameterStatus("application_name", "changed")
             assert conn.server_parameters["application_name"] == "changed"
+            assert await conn.receive() == notification
+            assert conn.drain_notifications() == ([], 0)
+
+
+@unix
+@pytest.mark.parametrize(
+    "outcome", ["ready", "eof", "unexpected", "recoverable_error", "execute_error"]
+)
+async def test_empty_extended_execution_waits_for_sync(outcome: str) -> None:
+    ready = messages.ReadyForQuery(messages.TransactionStatus.Idle)
+    notification = messages.NotificationResponse(123, "channel", "before bind complete")
+    failed = messages.ErrorResponse(
+        [(ord("S"), "ERROR"), (ord("C"), "40001"), (ord("M"), "serialization failure")]
+    )
+    synced = asyncio.Event()
+
+    async def reply(_: bytes, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        writer.write(messages.Authentication("ok").encode() + ready.encode())
+        await writer.drain()
+        binding = messages.Bind().encode() + messages.Flush().encode()
+        assert await reader.readexactly(len(binding)) == binding
+        writer.write(notification.encode() + messages.BindComplete().encode())
+        await writer.drain()
+        execute = messages.Execute("").encode() + messages.Flush().encode()
+        assert await reader.readexactly(len(execute)) == execute
+        first_reply = failed if outcome == "execute_error" else messages.EmptyQueryResponse()
+        writer.write(first_reply.encode())
+        await writer.drain()
+        sync = messages.Sync().encode()
+        assert await reader.readexactly(len(sync)) == sync
+        synced.set()
+        if outcome == "eof":
+            return
+        if outcome == "unexpected":
+            writer.write(messages.BindComplete().encode())
+            await writer.drain()
+            await reader.read()
+            return
+        if outcome == "recoverable_error":
+            writer.write(failed.encode())
+        elif outcome == "ready":
+            writer.write(
+                messages.NoticeResponse([(ord("M"), "empty statement")]).encode()
+                + messages.ParameterStatus("application_name", "synchronized").encode()
+            )
+        writer.write(ready.encode())
+        await writer.drain()
+        following = messages.Query("next").encode()
+        assert await reader.readexactly(len(following)) == following
+        writer.write(messages.CommandComplete("SELECT 0").encode() + ready.encode())
+        await writer.drain()
+        await reader.read()
+
+    async with scripted_peer(reply) as port:
+        async with await pywire.client.connect(dsn(port)) as conn:
+            async with asyncio.timeout(3):
+                await conn.bind()
+                if outcome == "eof":
+                    with pytest.raises(EOFError):
+                        await conn.execute()
+                elif outcome == "unexpected":
+                    with pytest.raises(errors.Error, match="Unexpected remote"):
+                        await conn.execute()
+                elif outcome in {"recoverable_error", "execute_error"}:
+                    with pytest.raises(pywire.client.DatabaseError) as exc:
+                        await conn.execute()
+                    assert exc.value.info.code == "40001"
+                    assert (await conn.simple_query("next"))[0].tag == "SELECT 0"
+                else:
+                    assert await conn.execute() == pywire.client.Execution(None, [], False)
+                    assert conn.server_parameters["application_name"] == "synchronized"
+                    assert (await conn.simple_query("next"))[0].tag == "SELECT 0"
+                assert synced.is_set()
+                assert conn.drain_notifications() == ([notification], 0)
+
+
+@unix
+async def test_client_notifications_keep_latest_messages_and_report_overflow() -> None:
+    ready = messages.ReadyForQuery(messages.TransactionStatus.Idle)
+    sent = [messages.NotificationResponse(123, "channel", str(i)) for i in range(260)]
+
+    async def reply(_: bytes, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        writer.write(messages.Authentication("ok").encode() + ready.encode())
+        await writer.drain()
+        await reader.read(4096)
+        writer.write(
+            b"".join(message.encode() for message in sent)
+            + messages.CommandComplete("SELECT 0").encode()
+            + ready.encode()
+        )
+        await writer.drain()
+        await reader.read()
+
+    async with scripted_peer(reply) as port:
+        async with await pywire.client.connect(dsn(port)) as conn:
+            async with asyncio.timeout(3):
+                assert (await conn.simple_query("query"))[0].tag == "SELECT 0"
+                assert conn.drain_notifications() == (sent[-256:], 4)
+                assert conn.drain_notifications() == ([], 0)
 
 
 @unix
@@ -415,13 +520,23 @@ async def test_empty_and_command_only_results():
 async def test_database_error_followed_by_disconnect_invalidates_connection(
     operation: str, severity: str
 ) -> None:
+    request = {
+        "simple": messages.Query("query").encode(),
+        "prepare": (
+            messages.Parse("query").encode()
+            + messages.Describe("S").encode()
+            + messages.Sync().encode()
+        ),
+        "bind": messages.Bind().encode() + messages.Flush().encode(),
+    }[operation]
+
     async def reply(_: bytes, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         writer.write(
             messages.Authentication("ok").encode()
             + messages.ReadyForQuery(messages.TransactionStatus.Idle).encode()
         )
         await writer.drain()
-        await reader.read(4096)
+        assert await reader.readexactly(len(request)) == request
         writer.write(
             messages.ErrorResponse(
                 [(ord("S"), severity), (ord("C"), "08006"), (ord("M"), "backend stopping")]
@@ -450,7 +565,7 @@ async def test_database_error_followed_by_disconnect_invalidates_connection(
 
 
 @unix
-@pytest.mark.parametrize("outcome", ["disconnect", "notification", "complete", "localized_fatal"])
+@pytest.mark.parametrize("outcome", ["disconnect", "unexpected", "complete", "localized_fatal"])
 async def test_simple_query_reports_transport_and_out_of_band_messages(outcome: str) -> None:
     ready = messages.ReadyForQuery(messages.TransactionStatus.Idle)
 
@@ -460,8 +575,8 @@ async def test_simple_query_reports_transport_and_out_of_band_messages(outcome: 
         await reader.read(4096)
         if outcome == "disconnect":
             return
-        if outcome == "notification":
-            writer.write(messages.NotificationResponse(123, "channel", "value").encode())
+        if outcome == "unexpected":
+            writer.write(messages.ParseComplete().encode())
         elif outcome == "localized_fatal":
             writer.write(
                 messages.ErrorResponse(
@@ -489,7 +604,7 @@ async def test_simple_query_reports_transport_and_out_of_band_messages(outcome: 
                 if outcome == "disconnect":
                     with pytest.raises(EOFError):
                         await conn.simple_query("command")
-                elif outcome == "notification":
+                elif outcome == "unexpected":
                     with pytest.raises(errors.Error, match="Unexpected remote"):
                         await conn.simple_query("command")
                 elif outcome == "localized_fatal":

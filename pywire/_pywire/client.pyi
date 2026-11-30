@@ -1,7 +1,12 @@
 from collections.abc import Awaitable, Sequence
 from typing import final
 
-from pywire.messages import BackendMessage, FieldDescription, TransactionStatus
+from pywire.messages import (
+    BackendMessage,
+    FieldDescription,
+    NotificationResponse,
+    TransactionStatus,
+)
 
 __all__ = ["Transport", "connect"]
 
@@ -36,6 +41,7 @@ class Transport:
     def close_target(self, portal: bool, name: str | None) -> Awaitable[None]: ...
     def send(self, frame: bytes) -> Awaitable[None]: ...
     def receive(self) -> Awaitable[BackendMessage]: ...
+    def drain_notifications(self) -> tuple[list[NotificationResponse], int]: ...
     def cancel(self) -> Awaitable[None]: ...
     def close(self) -> Awaitable[None]: ...
 

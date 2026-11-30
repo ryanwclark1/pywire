@@ -60,13 +60,14 @@ async def test_authorization_only_runs_after_password_verification(method: str) 
 
 async def test_cancel_observer_only_receives_matched_pid_after_routing() -> None:
     started = asyncio.Event()
+    release = asyncio.Event()
     observed: list[int] = []
     called = asyncio.Event()
 
     class Slow(query.SimpleQueryHandler):
         async def do_query(self, query_text: str) -> list[query.Response]:
             started.set()
-            await asyncio.Event().wait()
+            await release.wait()
             return []
 
     async def observe(pid: int) -> None:
@@ -100,6 +101,7 @@ async def test_cancel_observer_only_receives_matched_pid_after_routing() -> None
             assert (ord("C"), "57014") in response.fields
             assert isinstance(await _receive(reader), messages.ReadyForQuery)
         finally:
+            release.set()
             writer.close()
             await writer.wait_closed()
 

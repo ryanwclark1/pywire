@@ -1,13 +1,13 @@
 //! Async pgwire client transport and query handlers. Every Python-visible result owns its data.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::pin::Pin;
 use std::sync::{Arc, RwLock};
 use std::task::{Context, Poll};
 
 use async_trait::async_trait;
 use bytes::{Buf, Bytes, BytesMut};
-use futures::future::BoxFuture;
+use futures::future::{poll_fn, BoxFuture};
 use futures::{Sink, SinkExt, Stream, StreamExt};
 use pgwire::api::client::auth::{DefaultStartupHandler, StartupHandler};
 use pgwire::api::client::query::{
@@ -44,6 +44,9 @@ use tokio::sync::Mutex;
 
 use crate::errors::{pywire_to_py_err, AuthError, Error, PyErrorInfo};
 use crate::messages::{PyFieldDescription, PyTransactionStatus};
+use crate::messages_ext::PyNotificationResponse;
+
+const NOTIFICATION_CAPACITY: usize = 256;
 
 // Vec<u8> is exposed as Python bytes by PyO3.
 type Row = Vec<Option<Vec<u8>>>;
@@ -283,6 +286,8 @@ struct Snapshot {
     status: PyTransactionStatus,
     parameters: BTreeMap<String, String>,
     cancel: Option<Cancel>,
+    notifications: VecDeque<PyNotificationResponse>,
+    dropped_notifications: u64,
 }
 
 struct Session {
@@ -294,10 +299,8 @@ struct Session {
 
 // The upstream extended-query helper drains errors internally. Observe the actual
 // messages so EOF or a decoder error during that drain cannot make the socket reusable.
-impl Stream for Session {
-    type Item = PgWireResult<Backend>;
-
-    fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+impl Session {
+    fn poll_message(&mut self, cx: &mut Context<'_>) -> Poll<Option<PgWireResult<Backend>>> {
         if self.remote_error.as_deref().is_some_and(fatal) {
             return Poll::Ready(None);
         }
@@ -318,6 +321,29 @@ impl Stream for Session {
             _ => {}
         }
         next
+    }
+}
+
+impl Stream for Session {
+    type Item = PgWireResult<Backend>;
+
+    fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        // Give other tasks a chance to run even when the socket stays readable.
+        for _ in 0..32 {
+            match self.poll_message(cx) {
+                Poll::Ready(Some(Ok(Backend::NotificationResponse(notification)))) => {
+                    let mut info = self.info.write().unwrap();
+                    if info.notifications.len() == NOTIFICATION_CAPACITY {
+                        let _ = info.notifications.pop_front();
+                        info.dropped_notifications = info.dropped_notifications.saturating_add(1);
+                    }
+                    info.notifications.push_back(notification.into());
+                }
+                message => return message,
+            }
+        }
+        cx.waker().wake_by_ref();
+        Poll::Pending
     }
 }
 
@@ -383,6 +409,27 @@ impl Session {
         ExtendedQueryClient::new(self, handler)
     }
 
+    async fn drain_after_error(&mut self) -> ClientResult<()> {
+        while !self.ready && self.next().await.transpose()?.is_some() {}
+        Ok(())
+    }
+
+    async fn finish_empty_execution(&mut self) -> ClientResult<()> {
+        self.send(Frontend::Sync(Sync::new())).await?;
+        while let Some(message) = self.next().await {
+            match message? {
+                Backend::ReadyForQuery(_) => return Ok(()),
+                Backend::ErrorResponse(error) => {
+                    self.drain_after_error().await?;
+                    return Err(ErrorInfo::from(error).into());
+                }
+                Backend::ParameterStatus(_) | Backend::NoticeResponse(_) => {}
+                other => return Err(ClientError::UnexpectedMessage(Box::new(other))),
+            }
+        }
+        Err(ClientError::UnexpectedEOF)
+    }
+
     async fn simple_query(&mut self, sql: String) -> ClientResult<Vec<ResultSet>> {
         self.send(Frontend::Query(Query::new(sql))).await?;
         let mut results = Vec::new();
@@ -394,11 +441,7 @@ impl Session {
                 Backend::ErrorResponse(error) => {
                     // Preserve the diagnostic in run(), including when the peer closes
                     // or the drain fails before ReadyForQuery.
-                    while !self.ready {
-                        if self.next().await.transpose()?.is_none() {
-                            break;
-                        }
-                    }
+                    self.drain_after_error().await?;
                     return Err(ErrorInfo::from(error).into());
                 }
                 Backend::RowDescription(schema) => {
@@ -484,6 +527,13 @@ impl Transport {
         self.info.read().unwrap().parameters.clone()
     }
 
+    fn drain_notifications(&self) -> (Vec<PyNotificationResponse>, u64) {
+        let mut info = self.info.write().unwrap();
+        let notifications = info.notifications.drain(..).collect();
+        let dropped = std::mem::take(&mut info.dropped_notifications);
+        (notifications, dropped)
+    }
+
     fn simple_query<'py>(&self, py: Python<'py>, sql: String) -> PyResult<Bound<'py, PyAny>> {
         self.run(py, move |c| {
             Box::pin(async move { c.simple_query(sql).await })
@@ -551,10 +601,18 @@ impl Transport {
                 let output = c
                     .extended_query(&mut handler)
                     .execute(portal.as_deref(), max_rows)
-                    .await?;
+                    .await;
                 let (rows, suspended) = match output {
-                    ExecuteResult::Complete(rows) => (rows, false),
-                    ExecuteResult::Suspended(rows) => (rows, true),
+                    Ok(ExecuteResult::Complete(rows)) => (rows, false),
+                    Ok(ExecuteResult::Suspended(rows)) => (rows, true),
+                    // pgwire 0.42.3 returns this before closing the extended cycle.
+                    Err(ClientError::UnexpectedMessage(message))
+                        if matches!(*message, Backend::EmptyQueryResponse(_)) =>
+                    {
+                        c.finish_empty_execution().await?;
+                        (Vec::new(), false)
+                    }
+                    Err(error) => return Err(error),
                 };
                 Ok((handler.tag, rows, suspended))
             })
@@ -615,7 +673,9 @@ impl Transport {
     fn receive<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         self.run(py, |c| {
             Box::pin(async move {
-                let msg = c.next().await.ok_or(ClientError::UnexpectedEOF)??;
+                let msg = poll_fn(|cx| c.poll_message(cx))
+                    .await
+                    .ok_or(ClientError::UnexpectedEOF)??;
                 Ok(OwnedBackend(msg))
             })
         })
@@ -713,6 +773,8 @@ fn connect<'py>(py: Python<'py>, dsn: &str, roots: Vec<Vec<u8>>) -> PyResult<Bou
                 pid,
                 key,
             }),
+            notifications: VecDeque::new(),
+            dropped_notifications: 0,
         }));
         let session = Session {
             client,
@@ -790,6 +852,8 @@ mod tests {
                 status: PyTransactionStatus::Idle,
                 parameters: BTreeMap::new(),
                 cancel: None,
+                notifications: VecDeque::new(),
+                dropped_notifications: 0,
             })),
         };
         assert_eq!(session.config().get_ports(), &[port]);
