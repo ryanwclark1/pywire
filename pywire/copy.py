@@ -85,7 +85,7 @@ class CopyRowEncoder:
     """Encode rows and stream framing for PostgreSQL text, CSV, or binary COPY.
 
     Text and CSV use PostgreSQL's default delimiters and NULL markers.
-    Binary streams contain `header`, one or more encoded rows, and
+    Binary streams contain `header`, zero or more encoded rows, and
     `trailer`. Use `wire_format` for the COPY protocol's format code.
     """
 

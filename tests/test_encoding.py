@@ -155,11 +155,16 @@ def test_invalid_copy_configuration() -> None:
     not os.getenv("PYWIRE_TEST_POSTGRES_DSN"), reason="set PYWIRE_TEST_POSTGRES_DSN"
 )
 @pytest.mark.parametrize("format", ["text", "csv", "binary"])
-def test_postgres_reads_the_encoded_copy_stream(format: Literal["text", "csv", "binary"]) -> None:
+@pytest.mark.parametrize("with_rows", [False, True])
+def test_postgres_reads_the_encoded_copy_stream(
+    format: Literal["text", "csv", "binary"], with_rows: bool
+) -> None:
     from psycopg import sql
 
     encoder = CopyRowEncoder([Type.INT4, Type.TEXT, Type.BYTEA], format=format)
     rows = [(1, "\\.", b"\x00\xff"), (2, "embedded\nnewline", None), (3, "", b""), (4, None, None)]
+    if not with_rows:
+        rows = []
 
     with psycopg.connect(os.environ["PYWIRE_TEST_POSTGRES_DSN"]) as connection:
         with connection.cursor() as cursor:
