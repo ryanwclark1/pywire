@@ -170,7 +170,10 @@ impl PgAuthSource for PyAuthSourceWrapper {
 }
 
 #[derive(Debug)]
-struct PyOAuthValidator(Py<PyAny>);
+struct PyOAuthValidator {
+    callable: Py<PyAny>,
+    skip_usermapping: bool,
+}
 
 #[async_trait]
 impl OauthValidator for PyOAuthValidator {
@@ -181,26 +184,33 @@ impl OauthValidator for PyOAuthValidator {
         issuer: &str,
         required_scopes: &str,
     ) -> PgWireResult<ValidatorModuleResult> {
-        let future = Python::attach(|py| -> PyResult<_> {
-            let coroutine = self
-                .0
-                .bind(py)
-                .call_method1("validate", (token, username, issuer, required_scopes))?;
-            pyo3_tokio::into_future(coroutine)
-        })
-        .map_err(|error| Python::attach(|py| py_err_to_pywire(py, error)))?;
-        let result = future
-            .await
-            .map_err(|error| Python::attach(|py| py_err_to_pywire(py, error)))?;
-        Python::attach(|py| {
-            let result = result.bind(py);
-            Ok(ValidatorModuleResult {
-                authorized: result.getattr("authorized")?.extract()?,
-                authn_id: result.getattr("authn_id")?.extract()?,
-                metadata: result.getattr("metadata")?.extract()?,
+        let validation = async {
+            let future = Python::attach(|py| {
+                let coroutine = self
+                    .callable
+                    .bind(py)
+                    .call_method1("validate", (token, username, issuer, required_scopes))?;
+                pyo3_tokio::into_future(coroutine)
+            })?;
+            let result = future.await?;
+            Python::attach(|py| -> PyResult<_> {
+                let result = result.bind(py);
+                let authorized: bool = result.getattr("authorized")?.extract()?;
+                let authn_id: Option<String> = result.getattr("authn_id")?.extract()?;
+                Ok(ValidatorModuleResult {
+                    // pgwire 0.42 does not enforce the authenticated role mapping.
+                    authorized: authorized
+                        && (self.skip_usermapping || authn_id.as_deref() == Some(username)),
+                    authn_id,
+                    metadata: result.getattr("metadata")?.extract()?,
+                })
             })
+        }
+        .await;
+        // A callback exception can contain the bearer token.
+        validation.map_err(|_| {
+            PgWireError::OAuthAuthenticationFailed("OAuth token validation failed".to_owned())
         })
-        .map_err(|error| Python::attach(|py| py_err_to_pywire(py, error)))
     }
 }
 
@@ -309,7 +319,15 @@ impl PyStartupHandler {
                     {
                         driver.advance_authentication(client, response).await?
                     }
-                    _ => return Ok(()),
+                    _ => {
+                        return Err(PgWireError::UserError(Box::new(
+                            pgwire::error::ErrorInfo::new(
+                                "FATAL".to_owned(),
+                                "08P01".to_owned(),
+                                "unexpected message during startup".to_owned(),
+                            ),
+                        )));
+                    }
                 };
                 if let AuthOutcome::Authenticated { final_message, .. } = outcome {
                     if let Some(factory) = &self.session_factory {
@@ -721,6 +739,13 @@ fn serve<'py>(
             )));
         }
     };
+    let oauth_requires_tls = matches!(auth_method, AuthMethod::OAuth);
+    if oauth_requires_tls && (tls_cert.is_none() || tls_key.is_none()) {
+        return Err(pyo3::exceptions::PyValueError::new_err(
+            "OAuth authentication requires TLS with a certificate and key",
+        ));
+    }
+    let require_tls = require_tls || oauth_requires_tls;
     if scram_iterations < 4096 {
         return Err(pyo3::exceptions::PyValueError::new_err(
             "scram_iterations must be at least 4096",
@@ -761,14 +786,18 @@ fn serve<'py>(
     let oauth = match (auth_method, &auth) {
         (AuthMethod::OAuth, Some(config)) => {
             let config = config.bind(py);
-            let validator = PyOAuthValidator(config.getattr("validator")?.unbind());
+            let skip_usermapping = config.getattr("skip_usermapping")?.extract()?;
+            let validator = PyOAuthValidator {
+                callable: config.getattr("validator")?.unbind(),
+                skip_usermapping,
+            };
             Some(Arc::new(
                 Oauth::new(
                     config.getattr("issuer")?.extract()?,
                     config.getattr("scope")?.extract()?,
                     Arc::new(validator),
                 )
-                .with_skip_usermapping(config.getattr("skip_usermapping")?.extract()?),
+                .with_skip_usermapping(skip_usermapping),
             ))
         }
         _ => None,
