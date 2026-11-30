@@ -24,7 +24,7 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-      - name: Verify tag matches package versions
+      - name: Verify tag and feature matrix versions
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
           python - <<'PY'
@@ -37,6 +37,13 @@ jobs:
           project = tomllib.loads(Path("pyproject.toml").read_text())["project"]["version"]
           if tag != cargo or tag != project:
               raise SystemExit(f"tag {tag} does not match Cargo.toml {cargo} and pyproject.toml {project}")
+          packages = tomllib.loads(Path("Cargo.lock").read_text())["package"]
+          pgwire = next(package["version"] for package in packages if package["name"] == "pgwire")
+          upstream = f"https://github.com/sunng87/pgwire/tree/v{pgwire}"
+          reviewed_pair = f"Reviewed for **pywire {project}** and **[pgwire {pgwire}]({upstream})**."
+          matrix = Path("docs/feature-matrix.md").read_text(encoding="utf-8")
+          if reviewed_pair not in matrix.splitlines():
+              raise SystemExit(f"Review docs/feature-matrix.md and update its version line to: {reviewed_pair}")
           PY
       - name: Install python deps
         run: pip install ruff mypy maturin pytest pytest-cov pytest-asyncio hypothesis 'psycopg[binary]'

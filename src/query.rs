@@ -326,10 +326,10 @@ impl PyResponse {
     }
 
     /// Answer `COPY ... TO STDOUT` with `chunks`, an async iterable of
-    /// `bytes`. Each chunk becomes one `CopyData` message and counts as one
-    /// row in the `COPY n` tag, so yield one row per chunk. For binary
-    /// format, put the PGCOPY header in the first chunk; pgwire appends the
-    /// trailer.
+    /// `bytes`. Each nonempty chunk becomes one `CopyData` message and counts
+    /// as one row in the `COPY n` tag, so yield one row per chunk. For binary
+    /// format, put the PGCOPY header in the first chunk. pgwire appends the
+    /// trailer and excludes it from the row count.
     #[classmethod]
     #[pyo3(signature = (chunks, *, columns, format = 0))]
     fn copy_out(

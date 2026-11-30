@@ -49,7 +49,9 @@ makes that machinery callable from Python.
 - [Install pywire](install.md)
 - [Run the quickstart](quickstart.md)
 - [Read the wire-protocol concepts](concepts.md)
-- [Browse the user guide](guides/simple-queries.md)
+- [Compare pywire and Rust pgwire features](feature-matrix.md)
+- [Handle a simple query](guides/simple-queries.md)
+- [Move bulk data with COPY](guides/copy.md)
 
 ## Reference
 
