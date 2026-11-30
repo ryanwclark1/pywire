@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:48e2c453c56193cd99dafbbf81f1b157bedfd525323983ca2953dccc1039a434",
+  "pageVersion": "sha256:df315ab2ecf94d96e9828dd7a82c4385def8e1d40ac835e7df6299285a894947",
   "claims": [
     {
       "id": "claim_c869767857c04730bbbeb8491b5bde08",
-      "statement": "Importing the native module initializes the shared multi-threaded Tokio runtime and registers the errors, messages, auth, query, server, types, and internal runtime submodules.",
+      "statement": "Importing the native module initializes the shared multi-threaded Tokio runtime and registers the errors, messages, auth, query, server, and types submodules. Internal runtime test helpers are functions on the native module.",
       "evidence": [
         {
           "resource": "repo://src/lib.rs#L25-L36",
@@ -13,6 +13,10 @@
         {
           "resource": "repo://src/runtime.rs#L30-L34",
           "version": "repo-lines-v1:sha256:420afdfb6dea401375d66e836968c39de344da6c823722e60a7de17deb2ea40b:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNTdhZGZiOGUzMTE4MjMxMjc3MzViNWU3YzIxNjU2ZjhjOTYxNWE4NDA1NWZmNjViODZiM2JjN2I2ZjIyNDE5OSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDEyY2EzNDVjY2Y3NWJmOWMwODA2YmNlNjk1YmU4ZGU4MDhiNzk5ODQyNTFhN2E1NGQyMDJjZjYxMDFkZDQ1MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiY2Q1ZDViMjRhMGQ4ZTk2OGEwMGE5Nzk5MzU4MGViMGIwYjZmYWQ0MDQzMTYyNDE1MWY0NDE4ODhlNTZjYmM1NCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYTI4ZGNlMTExMTJiMDM2ZDVjM2QxYTYyMDMwZGYxYzRmZWM5Y2VkZmY0YTY2OTFmZmVkMThkYzZjY2UwZWQ2NiJ9"
+        },
+        {
+          "resource": "repo://src/runtime.rs#L71-L76",
+          "version": "repo-lines-v1:sha256:ed9104501d8736fd54719487fcb25ca825d747503d218fa54a902d126c9867c9:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNGQyZTQ1OWRlNjdmNmVlMGQ4OGU4YjQ1OTQ3ZGMxOGViOTFhOTFlMWVhNzAwNDYyMDIwOGU2ZTA4YjQ1ZDgzOSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDEyY2EzNDVjY2Y3NWJmOWMwODA2YmNlNjk1YmU4ZGU4MDhiNzk5ODQyNTFhN2E1NGQyMDJjZjYxMDFkZDQ1MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNjA2M2M0ZDFhZjhjZDg5YmIwYmRkNzY1N2ZmY2JmNjgwNmE2MTBkNzlkNmM4ZDRjMzA3YzI0MWRmMzkwMDUyMiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
         }
       ]
     },
@@ -93,6 +97,6 @@
   ],
   "verification": {
     "by": "openwiki/0.9.0",
-    "at": "2026-11-30T00:05:35.165Z"
+    "at": "2026-11-30T00:12:30.506Z"
   }
 }

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:cca31cad7e571e09d52e00f914b391d335ff343881f8a92f958003588fc62130",
+  "pageVersion": "sha256:03fcfeb1b33a1b585cb52ecd1d28b2d9dd54c75037b93eb966bbe538765baf1e",
   "claims": [
     {
       "id": "claim_2240e921539f42499f15fe708e6c785e",
@@ -29,10 +29,20 @@
           "version": "repo-lines-v1:sha256:a340ccf2c2cedafe570cfb6a0ac270667f5f1dc13554c75e4e81d1caac399fb7:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU5MjE4ZGM0Y2U5NzFjYmUzZDM4ZDc3NDMwZTYzOTkxODg4NGRkNzdkNzE4NGM3YjkzZGZkYzJlOTk4NjkxYjQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY5NDE2ZTA5Zjc4YmEzMTZjMDMyNTY4MjEzYjg1NWVlNzU2ZTQxNTY1ZDkxOGYwOTUxOWM4MWZkNjIwZjQwNjAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQ5Mjk1MDI5YmRlYzlkNjcyZGRjMmM2Yzg4YWMyZTA3ZTg1NjFjZWExYWQ4YjY2MGQ0ODJjOGMxM2JiNGJkYmQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjYwMDAzMzllY2EzMTYwNzRmNWQwNDJmNDhmOGY3NDY5NGEzNjMxMmYxMzFjNjZiZjAwMGY3Y2NlNTMyOTM2NWIifQ"
         }
       ]
+    },
+    {
+      "id": "claim_dd61787fa8564e569188ad089835a17d",
+      "statement": "The cleanup target removes checkout-local build artifacts and Python caches without resolving Cargo build-directory overrides or traversing other worktrees or virtual environments.",
+      "evidence": [
+        {
+          "resource": "repo://Makefile#L28-L32",
+          "version": "repo-lines-v1:sha256:746c3571f082c475fe7324abffc3df99062423df55e78ad41a9ffc6e68622888:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZTEzNWQ2Mjc1Y2RlYmU2ZTI4MmNlZDc5YTNlMzgxNjJmMmE5NTMxODMyY2UxY2JmNzhlYjNlNWY2ZWFlY2FlNyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNGJiYzhjNGQ0MjhjMmE2NmZjMzdhZTFmZWVhZTM0NjE3YTU3ODU0OWRiMjQ2ZjViZDlmN2RhMDQ1NzA2YmQxMiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZWY3NmIwMWNhNWNlYzZjN2FkZWNiMTViMzVkYTU3ZWU2NmYwNzUxNDhkOTUzMzI0MGJlM2JmMjM5MjA2ZDAzOCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
+        }
+      ]
     }
   ],
   "verification": {
     "by": "openwiki/0.9.0",
-    "at": "2026-11-30T00:05:35.165Z"
+    "at": "2026-11-30T00:12:02.695Z"
   }
 }

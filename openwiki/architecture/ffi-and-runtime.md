@@ -5,7 +5,7 @@ description: How pywire bridges Rust's pgwire crate and Tokio runtime to Python 
 tags: [architecture, ffi, pyo3, tokio, asyncio, codecs, errors]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-11-30T00:05:35.165Z
+    at: 2026-11-30T00:12:30.506Z
 sources:
   - id: openwiki-source-164e2da859b5277df81c7d94
     resource: repo://.github/workflows/ci.yml

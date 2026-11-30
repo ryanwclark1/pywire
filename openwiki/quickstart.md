@@ -5,7 +5,7 @@ description: Overview of pywire (Python bindings for Rust pgwire), local build/t
 tags: [quickstart, overview, build, testing, pgwire]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-11-30T00:05:35.165Z
+    at: 2026-11-30T00:12:02.695Z
 sources:
   - id: openwiki-source-651d1fb6c9e49916a916ab51
     resource: repo://Cargo.toml
@@ -13,7 +13,7 @@ sources:
     resource: repo://Makefile
   - id: openwiki-source-05ccef8d4cf1698187f20464
     resource: repo://pyproject.toml
-generated: { by: "codex", at: "2026-11-30T00:05:35.165Z" }
+generated: { by: "codex", at: "2026-11-30T00:12:02.695Z" }
 ---
 
 # Quickstart & Repository Map
@@ -29,6 +29,7 @@ Install uv and a stable Rust toolchain. The Makefile installs Python tooling thr
 - `make lint` runs Ruff and Clippy, with Rust warnings treated as errors.
 - `make typecheck` runs strict mypy, stubtest against the native module, and strict pyright.
 - `make format` applies Ruff and Rust formatting.
+- `make clean` removes the checkout's build artifacts and Python caches. Other worktrees, virtual environments, and shared Cargo build directories are preserved.
 
 See the [contributor guide](../docs/contributing.md) for direct commands and the combined Rust and Python coverage gate. The [user guide](../docs/index.md) lives under `docs/` and is built with MkDocs.
 

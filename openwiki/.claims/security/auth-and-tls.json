@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:deff077f541c47a3ea56b2fef241f4dd433efc8c8316321938ab2e508f9b7c00",
+  "pageVersion": "sha256:1414311e2e3042d5fa3240cbb4174a3e6368b1086bed25e30b3340219d94c3b1",
   "claims": [
     {
       "id": "claim_07b6d562ca6649b587a16db6e802e8b7",
@@ -40,15 +40,23 @@
     },
     {
       "id": "claim_ceea8adcd4da4d7db5c45a837db08476",
-      "statement": "ScramVerifierStartupHandler checks client proofs using StoredKey from PostgreSQL-format SCRAM-SHA-256 verifiers and runs a mock verifier exchange when get_scram_verifier returns None to prevent user enumeration.",
+      "statement": "The SCRAM verifier handler checks client proofs with StoredKey. If the lookup returns None, it uses a mock verifier and returns the same proof failure as an incorrect password. The mock uses the configured iteration count while real verifiers use their stored count.",
       "evidence": [
         {
-          "resource": "repo://pywire/auth.py#L57-L75",
-          "version": "repo-lines-v1:sha256:1ad8d5fb98469396317834e5ad3ab86c77e6a4f90a0386ad613d38703c06a714:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc1NTgzZTlmMjY2MDQyYjk1ZjFmYTUxYzMwZWQ4ZGQ5ZmIyN2RhYjgxODUxMTY4Nzg4NmJhMDU4MDMyM2MwYjEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjUwZGUyNTg3MTk2MTQ5MjYwNzFjOGZiMTlmZDg2NjE1MDU1NWYxYjAxMzU0ZjhjZDE2MDNhMTA5YTdkZGFlNDAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjM4MzA2YjE3YTFjM2I3MjA4Mzc2OWI4OGM1YjAwN2I5NmEzNWEwNDJmNzllYWI1ODUzMDY3Y2JlZGQ0MWFjOTMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjFhMGE0YzYxZjMyMTlkMzAwYmZjZjQxYzM4MmI5NjI5ZmNmYTE3OTg3MzU1MTM4NjE2OGFkNGUzYmQyNWMxZmIifQ"
+          "resource": "repo://src/scram_verifier.rs#L272-L277",
+          "version": "repo-lines-v1:sha256:384802c4cee69012f09b4b5531df9ab3aa9bc8038c052bb13074ff66a84d2b5e:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiN2VkNTJkYzI1N2VkNDI3N2I4N2QyZDViZjlkMzJhYmY5ZTMyMjdjY2ZmZmViMTBhZTEwNGZlOTdjMzkzZGZjYSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMWU3NWM3MGQ5NDYzNjI1ZTEwNzlmZDhmYzhlZTYyYWQyZTkyYzQyYmVhYWJmZDg1Yjc4ZDhlMGE0OTc5Yjk0YSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOGI1NmExNTJlYzVlNjYwZjJlZjBiODNhYmRmNGU5MmQyZDk2MWIxODRmOWNhNDBhM2MxNjM5NmMzMzZiOTkzMyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMzZmMDcwZGQyMThmNjViMTM4MzEyMzU4ODE0ODVjNzczZTIwZDgyNjJhZTUxNTY1ZTI4YTAwOWMyMzc5MzYwYiJ9"
         },
         {
-          "resource": "repo://src/scram_verifier.rs#L15-L21",
-          "version": "repo-lines-v1:sha256:de9e393af4e5e18d548c68145bfd95f153706a46a9a8aa0d1087fd7c46661000:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNmY2MTgwYzMzZDg4NDU1NGI4YzgxMzYxNmY4N2IyYWI1ZmM2OGM0MjkxNWZlYWQyYzllN2I1ODEwNDcxNzgxOSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjA2NTczN2UwNzFmOWZiY2RmNTRiOGFkMzhlNjZlNGI2ZjFmOWZhMWMwMWVkNmFmOWQ5NjY0ZDIyMmE5NjQwMyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMTNhZmE0MWIwYjRmODdmZmJlN2U5ODYyMGI5MGZjZjZiYWIxNDgxNzRiODgzMDJiNWFhODIzNDhiNjc0MGI0ZCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTY3NmZkMzdlYjkzNjA0YWFlNTU0NmZkMjM3MmE0ZGI1NDM3ZTg0YjI2NWE2MGM5ZTQ1M2E1YTZiMTdjODFiYSJ9"
+          "resource": "repo://src/scram_verifier.rs#L315-L324",
+          "version": "repo-lines-v1:sha256:53d843678e172add2785887e94f9501033f4ab8302e74caa6938318fe3ec0e68:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJjNjU0MGE5MDFjZDZjYjRjZGU3MGIwZTliNDVhZGViNDkyOGJhMzg3ZGM2ZTVmZTcyZDRkMDhmZWRjYzYzODYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjIzZmM5MjBjMGM5ZjE2NzJhMGU0YzdmNTI2NGUxNTcxY2RhZGZkMjYwMzBhYTgzOThjNTk3ZjgxYjM2MGNhYjAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijc3MjRmMWMxOTE1ZTY3Njg0MWQzOGFmNDIxOWZhYjE2YTlhYzM3NTFhYzk1MTUzOGQyOWU0YTFjMDFmNjk2NDkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjE5ZTc2MzU1Y2YxMTk5NDgwYzNmOTk4MzZiMTQ4NmM4NDFkODkxZmFhZDkwNGM2MDhlMDkzMDIyZDM3NTdhZWUifQ"
+        },
+        {
+          "resource": "repo://src/scram_verifier.rs#L455-L462",
+          "version": "repo-lines-v1:sha256:72cef3fa0c209863e4b2b184ee7746fb76b1087af08f2ed8adeaf59c07eb6743:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMzVkNzg3NGUzYjljMWFkMGVmYzEyMWUxNGFmZDhkYzdlOGE1YTQ0ODNlNDIwYzFkMzY5NDhkMmZlYzFmMzNiMSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZGQzNGE5ZGY3NzliOTU2NmIwNGFkMmI5ZTZjZGRlM2IxZDVlNmMxYThjOGI5N2FiN2MyOGE3YjEzYTMzYmQ2YSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZDAwMzkwM2VlNzI0ZmUzZmQ3ZThhNDk0OTk1YjM5OTBhY2RhMmIyY2YxMGNiYzM1NGNjMjBjMjljZmMwMDI2OCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYTEzMDBhYmYzYTYzZDc1NGU5MmRiNGZlNjBjNzM1YTc0MzQyZmQ3ZGNlMjEwZWJjMTQ3NTczNjI2ZjE4N2UwMSJ9"
+        },
+        {
+          "resource": "repo://src/server.rs#L519-L529",
+          "version": "repo-lines-v1:sha256:1494892c46dc308c4567e386daada8544cb5de525bb527abb08c1ce68c9dd09f:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhkMDk1NTQ1ZmNiYWY0M2Q5MWM3YzFjZDgwYzhhYjRjNTI2YmI3NDc3ZGM2YzJmNzdmYzJlMjk4NjBkOGI0ZGEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZhM2E5MjcxMWU0NDJjYjhkYWU3MDI5OTQ3ZGU2ZWFhMjllOTU3OTFlMDdjOTFlNTI0MTJjN2RkOGJmMzM1MzciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjZkY2EyYzdmNWYwNjdlNWI4ODM5NmZiYmE4YWM0YjEzMGQ5ZDMzNDBlYzBkZWEyOTcwZTg2MWM1YWE0Y2E4YTEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImJjODEyNTM4YWRkMmQ5NTJiZTM2OTliMTFkZWQwMzRiOTNjNzBmN2M4NGJkNTRjMDMxZTcwZWE4ZTRkNDA3NWIifQ"
         }
       ]
     },
@@ -83,6 +91,6 @@
   ],
   "verification": {
     "by": "openwiki/0.9.0",
-    "at": "2026-11-30T00:05:35.165Z"
+    "at": "2026-11-30T00:12:30.506Z"
   }
 }
