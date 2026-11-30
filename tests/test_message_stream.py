@@ -57,6 +57,26 @@ def test_startup_phase_decodes_negotiation_startup_and_cancel() -> None:
         assert messages.decode_frontend(frame + b"next", phase="startup") == (message, len(frame))
 
 
+@pytest.mark.parametrize(
+    ("count", "options"),
+    [(1, b"missing terminator"), (2, b"one\0"), (0, b"extra\0"), (-1, b"")],
+)
+def test_negotiation_rejects_malformed_option_lists(count: int, options: bytes) -> None:
+    frame = b"v" + struct.pack("!iii", 12 + len(options), 196610, count) + options
+    with pytest.raises(errors.ProtocolError):
+        messages.NegotiateProtocolVersion.decode(frame)
+    with pytest.raises(errors.ProtocolError):
+        messages.decode_backend(frame)
+
+
+@pytest.mark.parametrize("frame", [b"v" + struct.pack("!ii", 8, 196610), b"v\x7f\xff\xff\xff"])
+def test_negotiation_rejects_invalid_frame_lengths(frame: bytes) -> None:
+    with pytest.raises(errors.ProtocolError):
+        messages.NegotiateProtocolVersion.decode(frame)
+    with pytest.raises(errors.ProtocolError):
+        messages.decode_backend(frame)
+
+
 @pytest.mark.parametrize("body", [b"secret\0", b"SCRAM\0\xff\xff\xff\xff", b"\x00\xff", b""])
 def test_password_family_preserves_ambiguous_body(body: bytes) -> None:
     frame = b"p" + struct.pack("!i", 4 + len(body)) + body

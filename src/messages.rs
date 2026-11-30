@@ -618,6 +618,41 @@ fn frame_input(data: &[u8], startup: bool) -> &[u8] {
     }
 }
 
+/// Check the complete option list before pgwire iterates its C strings.
+pub(crate) fn validate_negotiation_frame(data: &[u8]) -> PyResult<()> {
+    use pgwire::messages::startup::NegotiateProtocolVersion;
+
+    if data.first() != Some(&b'v') {
+        return Ok(());
+    }
+    let Some(header) = data.get(1..5).and_then(|bytes| bytes.first_chunk::<4>()) else {
+        return Ok(());
+    };
+    let length = u32::from_be_bytes(*header) as usize;
+    let max_length = NegotiateProtocolVersion::max_message_length();
+    if length > max_length {
+        return Err(pywire_to_py_err(PgWireError::MessageTooLarge(
+            max_length, length,
+        )));
+    }
+    if data.len() <= length {
+        return Ok(());
+    }
+    let invalid_length = || pywire_to_py_err(PgWireError::InvalidMessageLength(length));
+    let frame = &data[..=length];
+    let Some(count) = frame.get(9..13).and_then(|bytes| bytes.first_chunk::<4>()) else {
+        return Err(invalid_length());
+    };
+    let options = &frame[13..];
+    let option_count = u32::from_be_bytes(*count) as usize;
+    if options.last().is_some_and(|&last| last != 0)
+        || options.iter().filter(|&&byte| byte == 0).count() != option_count
+    {
+        return Err(invalid_length());
+    }
+    Ok(())
+}
+
 /// Untagged requests need both the length and the four-byte request code
 /// for dispatch. pgwire's fixed-size SSL/GSS decoders only check the code.
 pub(crate) fn startup_frame(data: &[u8]) -> PyResult<&[u8]> {
@@ -737,7 +772,10 @@ fn decode_backend(
     use crate::messages_ext::*;
     let mut ctx = decode_context(protocol_version)?;
     let input = match phase {
-        "regular" => frame_input(data, false),
+        "regular" => {
+            validate_negotiation_frame(data)?;
+            frame_input(data, false)
+        }
         "ssl" | "gss" => {
             ctx.awaiting_backend_ssl_response = phase == "ssl";
             ctx.awaiting_backend_gss_response = phase == "gss";

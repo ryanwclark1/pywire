@@ -761,6 +761,7 @@ impl PyNegotiateProtocolVersion {
 
     #[classmethod]
     fn decode(_cls: &Bound<'_, PyType>, data: &[u8]) -> PyResult<Self> {
+        crate::messages::validate_negotiation_frame(data)?;
         decode_from_slice::<PgNegotiateProtocolVersion>(data).map(Self::from)
     }
 

@@ -63,6 +63,11 @@ phase. For example, `b"N"` decodes to `SslResponse(False)` or
 `phase="regular"` for tagged messages, including authentication and
 `NegotiateProtocolVersion`.
 
+During SSL or GSS negotiation a server may send a framed `ErrorResponse`
+instead of the one-byte reply. If the first byte is `E`, close the
+connection and report a negotiation failure. The error arrived before
+server authentication, so keep its text out of user-facing errors.
+
 Pass the negotiated `protocol_version=(3, 0)` or `(3, 2)` to either decoder.
 The default is `(3, 2)`. Protocol 3.0 requires exactly four cancel-key
 bytes and 3.2 accepts four through 256. `NegotiateProtocolVersion` preserves
