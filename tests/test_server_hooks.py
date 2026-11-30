@@ -104,6 +104,27 @@ async def test_cancel_observer_only_receives_matched_pid_after_routing() -> None
             await writer.wait_closed()
 
 
+async def test_startup_errors_promote_both_severities() -> None:
+    async def reject(login: auth.LoginInfo) -> None:
+        raise errors.UserError(
+            errors.ErrorInfo("ERROR", "42501", "denied", severity_nonlocalized="ERROR")
+        )
+
+    async with _running_server(_DummyHandler(), on_startup=reject) as port:
+        reader, writer = await asyncio.open_connection("127.0.0.1", port)
+        try:
+            writer.write(messages.Startup(parameters={"user": "alice"}).encode())
+            await writer.drain()
+            response = await _receive(reader)
+            assert isinstance(response, messages.ErrorResponse)
+            assert (ord("S"), "FATAL") in response.fields
+            assert (ord("V"), "FATAL") in response.fields
+            assert await asyncio.wait_for(reader.read(1), 3) == b""
+        finally:
+            writer.close()
+            await writer.wait_closed()
+
+
 @pytest.mark.parametrize("replacement", [None, "public message", "invalid\0field"])
 async def test_error_rewrite_preserves_sqlstate_fields_and_recovery(
     replacement: str | None,

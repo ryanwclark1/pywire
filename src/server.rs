@@ -372,6 +372,9 @@ impl StartupHandler for PyStartupHandler {
             // A failed startup must close the connection.
             let mut info = pgwire::error::ErrorInfo::from(error);
             info.severity = pgwire::error::SEVERITY_FATAL.to_owned();
+            if let Some(severity) = &mut info.severity_nonlocalized {
+                severity.clone_from(&info.severity);
+            }
             PgWireError::UserError(Box::new(info))
         })
     }
@@ -590,13 +593,14 @@ async fn serve_connection(
                 .manager
                 .cancel(request.pid, &request.secret_key)
                 .await;
-            socket.close().await?;
+            let closed = socket.close().await;
+            drop(socket);
             if matched {
                 if let Err(e) = call_hook(hook, (request.pid,)).await {
                     Python::attach(|py| e.write_unraisable(py, Some(hook.bind(py))));
                 }
             }
-            break;
+            return closed;
         }
         let is_cancel = matches!(message, PgWireFrontendMessage::CancelRequest(_));
         if let Err(error) = process_message(

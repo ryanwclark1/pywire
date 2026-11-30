@@ -32,8 +32,10 @@ one another.
 | Prepared statement and portal storage | Replaceable Rust `PortalStore` on a custom client implementation | [Python lifecycle callbacks](guides/extended-query.md) manage application state. The backing protocol store is built in. |
 | Authentication | Built-in trust, cleartext, MD5, SCRAM-SHA-256, and SASL OAuth handlers | [Trust, cleartext, explicit legacy MD5, SCRAM-SHA-256, stored SCRAM verifiers, and OAuth with a Python validator](guides/authentication.md). |
 | Startup parameters | `ServerParameterProvider` | [`server_parameters`](guides/authentication.md#startup-parameters) overrides values advertised at login. |
+| Startup authorization | Custom `StartupHandler` | [`on_startup`](guides/lifecycle.md#startup-cancellation-and-error-hooks) authorizes the authenticated login before session creation. |
 | TLS and client certificates | TLS with a caller-supplied rustls acceptor | [`TLSConfig`](guides/tls.md) supports required TLS and mutual TLS with a PEM client CA bundle |
-| Query cancellation | Cancel request handlers and connection management | [Cancels the running Python query coroutine](guides/lifecycle.md#cancel-requests) |
+| Query cancellation | Cancel request handlers and connection management | [Cancels the running Python query coroutine](guides/lifecycle.md#cancel-requests). An optional `on_cancel` observes a matched cancellation. |
+| Connection error hooks | Custom `ErrorHandler` | [`on_error`](guides/lifecycle.md#startup-cancellation-and-error-hooks) can rewrite the primary message while preserving SQLSTATE and severity. |
 
 ## Protocol APIs
 
