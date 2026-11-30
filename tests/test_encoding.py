@@ -28,6 +28,7 @@ from pywire.types import Format, Type
         (42, Type.INT4, b"42", b"\0\0\0*"),
         (42, Type.INT8, b"42", b"\0" * 7 + b"*"),
         (4_294_967_295, Type.OID, b"4294967295", b"\xff" * 4),
+        (Type.INT4, Type.OID, b"23", b"\0\0\0\x17"),
         (1.5, Type.FLOAT4, b"1.5", b"?\xc0\0\0"),
         (1, Type.FLOAT8, b"1.0", b"?\xf0" + b"\0" * 6),
         (float("inf"), Type.FLOAT8, b"Infinity", b"\x7f\xf0" + b"\0" * 6),
@@ -83,6 +84,7 @@ def test_decimal_text() -> None:
         (dt.time(tzinfo=dt.UTC), Type.TIME),
         (dt.datetime(2000, 1, 1), Type.TIMESTAMPTZ),
         (dt.datetime(2000, 1, 1, tzinfo=dt.UTC), Type.TIMESTAMP),
+        ("2000-01-01", Type.TIMESTAMP),
         (1, Type.NUMERIC),
     ],
 )
@@ -102,6 +104,26 @@ def test_invalid_values() -> None:
         encode_value(-1, Type.OID, Format.BINARY)
     with pytest.raises(ValueError, match="NUL"):
         encode_value("a\0b", Type.TEXT)
+
+
+@pytest.mark.parametrize(
+    ("value", "hours", "text"),
+    [
+        (dt.datetime.min, 1, b"0001-12-31 23:00:00+00:00 BC"),
+        (dt.datetime.max, -1, b"10000-01-01 00:59:59.999999+00:00"),
+    ],
+)
+def test_timestamp_offsets_beyond_python_year_boundaries(
+    value: dt.datetime, hours: int, text: bytes
+) -> None:
+    aware = value.replace(tzinfo=dt.timezone(dt.timedelta(hours=hours)))
+    assert encode_value(aware, Type.TIMESTAMPTZ) == text
+    naive_bytes = encode_value(value, Type.TIMESTAMP, Format.BINARY)
+    aware_bytes = encode_value(aware, Type.TIMESTAMPTZ, Format.BINARY)
+    assert naive_bytes is not None and aware_bytes is not None
+    assert int.from_bytes(aware_bytes, "big", signed=True) == (
+        int.from_bytes(naive_bytes, "big", signed=True) - hours * 3_600_000_000
+    )
 
 
 def test_encode_row_applies_field_types_and_formats() -> None:

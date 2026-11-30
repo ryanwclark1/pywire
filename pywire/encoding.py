@@ -47,10 +47,11 @@ def encode_value(value: Scalar, type_id: int, format: int = Format.TEXT) -> byte
         return bytes([value]) if binary else b"t" if value else b"f"
 
     if type_id in _INTEGER_BYTES:
-        if type(value) is not int:
+        if isinstance(value, bool) or not isinstance(value, int):
             raise _invalid_value(value, "int", type_id)
-        encoded = value.to_bytes(_INTEGER_BYTES[type_id], "big", signed=type_id != Type.OID)
-        return encoded if binary else str(value).encode()
+        integer = int(value)
+        encoded = integer.to_bytes(_INTEGER_BYTES[type_id], "big", signed=type_id != Type.OID)
+        return encoded if binary else str(integer).encode()
 
     if type_id in _FLOAT_STRUCT:
         if isinstance(value, bool) or not isinstance(value, (int, float)):
@@ -101,17 +102,19 @@ def encode_value(value: Scalar, type_id: int, format: int = Format.TEXT) -> byte
 
     if type_id in (Type.TIMESTAMP, Type.TIMESTAMPTZ):
         with_zone = type_id == Type.TIMESTAMPTZ
-        if not isinstance(value, dt.datetime) or (value.utcoffset() is not None) != with_zone:
-            expected = (
-                "datetime with a UTC offset" if with_zone else "datetime without a UTC offset"
-            )
+        expected = "datetime with UTC offset" if with_zone else "datetime without UTC offset"
+        if not isinstance(value, dt.datetime):
             raise _invalid_value(value, expected, type_id)
-        timestamp = value.astimezone(dt.UTC) if with_zone else value
+        offset = value.utcoffset()
+        if (offset is not None) != with_zone:
+            raise _invalid_value(value, expected, type_id)
+        delta = value.replace(tzinfo=None) - _PG_EPOCH_TIMESTAMP
+        if offset is not None:
+            delta -= offset
         if binary:
-            delta = timestamp.replace(tzinfo=None) - _PG_EPOCH_TIMESTAMP
             micros = (delta.days * 86400 + delta.seconds) * 1_000_000 + delta.microseconds
             return micros.to_bytes(8, "big", signed=True)
-        return timestamp.isoformat(sep=" ").encode()
+        return _utc_timestamp_text(delta) if with_zone else value.isoformat(sep=" ").encode()
 
     if type_id == Type.NUMERIC:
         if not isinstance(value, Decimal):
@@ -121,6 +124,22 @@ def encode_value(value: Scalar, type_id: int, format: int = Format.TEXT) -> byte
         return b"NaN" if value.is_nan() else str(value).encode()
 
     raise ValueError(f"Unsupported PostgreSQL type OID {type_id}. Supply an encoded cell.")
+
+
+def _utc_timestamp_text(delta: dt.timedelta) -> bytes:
+    try:
+        timestamp = _PG_EPOCH_TIMESTAMP + delta
+    except OverflowError:
+        # A Python offset is less than a day. UTC conversion can reach
+        # either adjacent date beyond Python's range, both valid in PostgreSQL.
+        time = dt.datetime.min + dt.timedelta(
+            seconds=delta.seconds, microseconds=delta.microseconds
+        )
+        clock = time.time().isoformat()
+        if delta.days < 0:
+            return f"0001-12-31 {clock}+00:00 BC".encode()
+        return f"10000-01-01 {clock}+00:00".encode()
+    return f"{timestamp.isoformat(sep=' ')}+00:00".encode()
 
 
 def encode_row(fields: Sequence[FieldInfo], values: Sequence[Scalar]) -> list[bytes | None]:
