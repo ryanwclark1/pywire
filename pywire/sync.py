@@ -31,9 +31,10 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+from collections.abc import Mapping
 
 from pywire import server
-from pywire.auth import AuthSource, ScramVerifierSource
+from pywire.auth import AuthSource, OAuthConfig, ScramVerifierSource
 from pywire.query import ExtendedQueryHandler, SimpleQueryHandler
 from pywire.server import AuthMethod, SessionFactory, TLSConfig, UnixSocket
 from pywire.session import Session
@@ -43,12 +44,13 @@ def serve_forever(
     simple_query: SimpleQueryHandler,
     addr: str | UnixSocket,
     *,
-    auth: AuthSource | ScramVerifierSource | None = None,
+    auth: AuthSource | ScramVerifierSource | OAuthConfig | None = None,
     extended: ExtendedQueryHandler | None = None,
     session_factory: SessionFactory[Session] | None = None,
     auth_method: AuthMethod = "cleartext",
     tls: TLSConfig | None = None,
     scram_iterations: int = 4096,
+    server_parameters: Mapping[str, str] | None = None,
 ) -> None:
     """Run `pywire.server.serve` to completion in a fresh asyncio loop.
 
@@ -68,6 +70,7 @@ def serve_forever(
                 auth_method=auth_method,
                 tls=tls,
                 scram_iterations=scram_iterations,
+                server_parameters=server_parameters,
             )
         )
 

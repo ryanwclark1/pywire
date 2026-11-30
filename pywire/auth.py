@@ -30,6 +30,7 @@ Python side (your auth policy).
 from __future__ import annotations
 
 import abc
+from dataclasses import dataclass
 
 from pywire._pywire.auth import LoginInfo, Password, ScramVerifier
 
@@ -75,4 +76,46 @@ class ScramVerifierSource(abc.ABC):
         """
 
 
-__all__ = ["AuthSource", "LoginInfo", "Password", "ScramVerifier", "ScramVerifierSource"]
+@dataclass(frozen=True)
+class OAuthValidation:
+    """Result of checking a bearer token for the requested database user."""
+
+    authorized: bool
+    authn_id: str | None = None
+    metadata: dict[str, str] | None = None
+
+
+class OAuthValidator(abc.ABC):
+    """Application policy for validating PostgreSQL OAuth bearer tokens."""
+
+    @abc.abstractmethod
+    async def validate(
+        self, token: str, username: str, issuer: str, required_scopes: str
+    ) -> OAuthValidation:
+        """Verify the token and report its authenticated identity."""
+
+
+@dataclass(frozen=True)
+class OAuthConfig:
+    """Configure SASL OAUTHBEARER over TLS.
+
+    By default, the validator's identity must match the requested role.
+    Set `skip_usermapping` only when the validator authorizes that role itself.
+    """
+
+    issuer: str
+    scope: str
+    validator: OAuthValidator
+    skip_usermapping: bool = False
+
+
+__all__ = [
+    "AuthSource",
+    "LoginInfo",
+    "OAuthConfig",
+    "OAuthValidation",
+    "OAuthValidator",
+    "Password",
+    "ScramVerifier",
+    "ScramVerifierSource",
+]

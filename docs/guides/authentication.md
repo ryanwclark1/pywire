@@ -7,11 +7,42 @@ startup handshake runs before any of your query code.
 | --- | --- | --- |
 | `"trust"` (or no `auth`) | ignored | nothing: every client is accepted |
 | `"cleartext"` (default with `auth`) | `AuthSource` | the password |
+| `"md5"` | `AuthSource` | the legacy password material used to generate the challenge response |
+| `"oauth"` | `OAuthConfig` | the application's bearer token validation policy |
 | `"scram-sha-256"` | `AuthSource` | the salted password (PBKDF2 output) and salt |
 | `"scram-sha-256-verifier"` | `ScramVerifierSource` | PostgreSQL `rolpassword` verifiers only |
 
 Cleartext sends the password over the wire, so only use it together with
 [TLS](tls.md). Prefer SCRAM.
+
+## Legacy MD5
+
+Choose `auth_method="md5"` explicitly for clients that require it. Return
+`Password(expected_response, salt=salt)` from `get_password`, where
+`expected_response` is the ASCII PostgreSQL MD5 response for the login user
+and the connection's four-byte salt. Use a fresh random salt for each login.
+
+## Startup parameters
+
+Pass `server_parameters={"application_name": "my-service"}` to `serve()`
+or `serve_forever()` to override the initial parameters advertised to
+clients. Your application implements the settings it advertises. Session
+factories can reject a connection before the server reports startup success.
+
+## SASL OAuth
+
+Pass `OAuthConfig(issuer, scope, validator)` as `auth` and select
+`auth_method="oauth"`. Implement `OAuthValidator.validate(token, username,
+issuer, required_scopes)` to verify the token and return an
+`OAuthValidation` with the authorized identity. pywire requires the
+`authn_id` to match the requested database role. If you set
+`skip_usermapping=True`, your validator must check that the authenticated
+identity is allowed to act as `username`.
+
+Supply a certificate and key with [`TLSConfig`](tls.md). pywire rejects
+plaintext before advertising `OAUTHBEARER`, even if the TLS configuration
+ordinarily permits plaintext. The mechanism requires TLS to protect the
+bearer token. [RFC 7628](https://www.rfc-editor.org/rfc/rfc7628.html#section-3)
 
 ## SCRAM with salted passwords
 

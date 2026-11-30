@@ -21,7 +21,7 @@ import asyncio
 import contextlib
 import hashlib
 import ssl
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping
 from pathlib import Path
 from typing import Any, cast
 
@@ -89,11 +89,12 @@ async def _await_with_data(reader: asyncio.StreamReader, timeout: float = 2.0) -
 async def _running_server(  # type: ignore[no-untyped-def]
     handler: query.SimpleQueryHandler,
     *,
-    auth_source: auth.AuthSource | auth.ScramVerifierSource | None = None,
+    auth_source: auth.AuthSource | auth.ScramVerifierSource | auth.OAuthConfig | None = None,
     extended: query.ExtendedQueryHandler | None = None,
     auth_method: str = "cleartext",
     tls: server.TLSConfig | None = None,
     session_factory: server.SessionFactory[Any] | None = None,
+    server_parameters: Mapping[str, str] | None = None,
 ):
     """Run `server.serve` on a free port, yield the port, cancel on exit."""
     port = await _test_bind_ephemeral()
@@ -107,6 +108,7 @@ async def _running_server(  # type: ignore[no-untyped-def]
             auth_method=auth_method,  # type: ignore[arg-type]
             tls=tls,
             session_factory=session_factory,
+            server_parameters=server_parameters,
         )
     )
     # Give the listener a moment to bind.
@@ -117,6 +119,261 @@ async def _running_server(  # type: ignore[no-untyped-def]
         task.cancel()
         with contextlib.suppress(asyncio.CancelledError, BaseException):
             await task
+
+
+async def test_startup_parameters_override_wire_defaults() -> None:
+    def read_parameters(port: int) -> tuple[str | None, str | None]:
+        with psycopg.connect(host="127.0.0.1", port=port, user="alice", sslmode="disable") as conn:
+            return (
+                conn.info.parameter_status("application_name"),
+                conn.info.parameter_status("client_encoding"),
+            )
+
+    async with _running_server(
+        _DummyHandler(), server_parameters={"application_name": "pywire-test"}
+    ) as port:
+        assert await asyncio.to_thread(read_parameters, port) == ("pywire-test", "UTF8")
+
+
+async def test_startup_parameters_reject_nul() -> None:
+    with pytest.raises(ValueError, match="server parameters.*NUL"):
+        await server.serve(_DummyHandler(), "127.0.0.1:1", server_parameters={"name": "bad\0value"})
+
+
+async def test_md5_authentication_with_psycopg() -> None:
+    class Md5Source(auth.AuthSource):
+        async def get_password(self, login: auth.LoginInfo) -> auth.Password:
+            assert login.user == "alice"
+            salt = b"salt"
+            inner = hashlib.md5(b"correctalice", usedforsecurity=False).hexdigest().encode()
+            digest = hashlib.md5(inner + salt, usedforsecurity=False).hexdigest()
+            return auth.Password(f"md5{digest}".encode(), salt=salt)
+
+    def connect(port: int, password: str) -> None:
+        with psycopg.connect(
+            host="127.0.0.1", port=port, user="alice", password=password, sslmode="disable"
+        ) as conn:
+            assert not conn.closed
+
+    async with _running_server(_DummyHandler(), auth_source=Md5Source(), auth_method="md5") as port:
+        await asyncio.to_thread(connect, port, "correct")
+        with pytest.raises(psycopg.OperationalError, match="authentication"):
+            await asyncio.to_thread(connect, port, "wrong")
+
+
+async def test_md5_requires_an_auth_source() -> None:
+    with pytest.raises(ValueError, match="MD5 authentication requires"):
+        await server.serve(_DummyHandler(), "127.0.0.1:1", auth_method="md5")
+
+
+async def test_md5_rejects_an_incorrect_salt_length() -> None:
+    class BadSalt(auth.AuthSource):
+        async def get_password(self, login: auth.LoginInfo) -> auth.Password:
+            return auth.Password(b"md5example", salt=b"too long")
+
+    async with _running_server(_DummyHandler(), auth_source=BadSalt(), auth_method="md5") as port:
+        with pytest.raises(psycopg.OperationalError, match="FATAL:.*four-byte salt"):
+            await asyncio.to_thread(
+                lambda: psycopg.connect(
+                    host="127.0.0.1", port=port, user="alice", sslmode="disable"
+                )
+            )
+
+
+@pytest.mark.parametrize(
+    ("identity", "skip_usermapping", "expected"),
+    [
+        ("alice", False, True),
+        ("different-role", False, False),
+        (None, False, False),
+        ("different-role", True, True),
+    ],
+)
+async def test_oauth_validates_bearer_token_during_startup(
+    identity: str | None, skip_usermapping: bool, expected: bool
+) -> None:
+    class Validator(auth.OAuthValidator):
+        async def validate(
+            self, token: str, username: str, issuer: str, required_scopes: str
+        ) -> auth.OAuthValidation:
+            assert (token, username, issuer, required_scopes) == (
+                "test-token",
+                "alice",
+                "https://issuer.invalid",
+                "openid",
+            )
+            return auth.OAuthValidation(True, identity, {"realm": "test"})
+
+    oauth = auth.OAuthConfig("https://issuer.invalid", "openid", Validator(), skip_usermapping)
+    fixtures = Path(__file__).resolve().parent / "fixtures"
+    cert = str(fixtures / "oauth-server.crt")
+    tls = server.TLSConfig(cert, str(fixtures / "server.key"), require=False)
+    context = ssl.create_default_context(cafile=cert)
+    async with _running_server(
+        _DummyHandler(), auth_source=oauth, auth_method="oauth", tls=tls
+    ) as port:
+        reader, writer = await asyncio.open_connection("127.0.0.1", port)
+        try:
+            writer.write(messages.SslRequest().encode())
+            await writer.drain()
+            assert await asyncio.wait_for(reader.readexactly(1), timeout=2.0) == b"S"
+            await writer.start_tls(context, server_hostname="localhost")
+            writer.write(messages.Startup(parameters={"user": "alice"}).encode())
+            await writer.drain()
+            header = await asyncio.wait_for(reader.readexactly(5), timeout=2.0)
+            advertised = await asyncio.wait_for(
+                reader.readexactly(int.from_bytes(header[1:], "big") - 4), timeout=2.0
+            )
+            assert b"OAUTHBEARER\0" in advertised
+            writer.write(
+                messages.SASLInitialResponse(
+                    "OAUTHBEARER", b"n,,\x01auth=Bearer test-token\x01\x01"
+                ).encode()
+            )
+            await writer.drain()
+            result = await _await_with_data(reader)
+            if expected:
+                assert result.startswith(b"R\x00\x00\x00\x08\x00\x00\x00\x00")
+            else:
+                assert result.startswith(b"E")
+                assert b"OAuth bearer authentication failed" in result
+        finally:
+            writer.close()
+            await writer.wait_closed()
+
+
+async def test_oauth_requires_tls_for_every_connection() -> None:
+    class Validator(auth.OAuthValidator):
+        async def validate(
+            self, token: str, username: str, issuer: str, required_scopes: str
+        ) -> auth.OAuthValidation:
+            raise AssertionError("plaintext OAuth invoked the validator")
+
+    oauth = auth.OAuthConfig("https://issuer.invalid", "openid", Validator())
+    with pytest.raises(ValueError, match="OAuth authentication requires TLS"):
+        await server.serve(_DummyHandler(), "127.0.0.1:1", auth=oauth, auth_method="oauth")
+
+    fixtures = Path(__file__).resolve().parent / "fixtures"
+    tls = server.TLSConfig(
+        str(fixtures / "oauth-server.crt"), str(fixtures / "server.key"), require=False
+    )
+    async with _running_server(
+        _DummyHandler(), auth_source=oauth, auth_method="oauth", tls=tls
+    ) as port:
+        reader, writer = await asyncio.open_connection("127.0.0.1", port)
+        try:
+            writer.write(messages.Startup(parameters={"user": "alice"}).encode())
+            await writer.drain()
+            reply = await _await_with_data(reader)
+            assert reply.startswith(b"E")
+            assert b"TLS is required" in reply
+            assert b"OAUTHBEARER" not in reply
+        finally:
+            writer.close()
+            await writer.wait_closed()
+
+
+@pytest.mark.parametrize("failure", ["signature", "await", "result"])
+async def test_oauth_callback_failures_redact_tokens(failure: str) -> None:
+    class InvalidSignature:
+        async def validate(self) -> None:
+            pass
+
+    class Raises:
+        async def validate(self, token: str, user: str, issuer: str, scopes: str) -> None:
+            raise ValueError(token)
+
+    class InvalidResult:
+        async def validate(self, token: str, user: str, issuer: str, scopes: str) -> None:
+            return None
+
+    invalid = {"signature": InvalidSignature(), "await": Raises(), "result": InvalidResult()}
+    oauth = auth.OAuthConfig(
+        "https://issuer.invalid", "openid", cast(auth.OAuthValidator, invalid[failure])
+    )
+    fixtures = Path(__file__).resolve().parent / "fixtures"
+    cert = str(fixtures / "oauth-server.crt")
+    tls = server.TLSConfig(cert, str(fixtures / "server.key"))
+    context = ssl.create_default_context(cafile=cert)
+
+    async with _running_server(
+        _DummyHandler(), auth_source=oauth, auth_method="oauth", tls=tls
+    ) as port:
+        reader, writer = await asyncio.open_connection("127.0.0.1", port)
+        try:
+            writer.write(messages.SslRequest().encode())
+            await writer.drain()
+            assert await asyncio.wait_for(reader.readexactly(1), timeout=2) == b"S"
+            await writer.start_tls(context, server_hostname="localhost")
+            writer.write(messages.Startup(parameters={"user": "alice"}).encode())
+            await writer.drain()
+            header = await asyncio.wait_for(reader.readexactly(5), timeout=2)
+            await asyncio.wait_for(
+                reader.readexactly(int.from_bytes(header[1:], "big") - 4), timeout=2
+            )
+            writer.write(
+                messages.SASLInitialResponse(
+                    "OAUTHBEARER", b"n,,\x01auth=Bearer dummy-invalid-token\x01\x01"
+                ).encode()
+            )
+            await writer.drain()
+            error = await _await_with_data(reader)
+            assert error.startswith(b"E")
+            assert b"OAuth token validation failed" in error
+            assert b"dummy-invalid-token" not in error
+        finally:
+            writer.close()
+            await writer.wait_closed()
+
+
+async def test_unexpected_query_during_authentication_is_rejected() -> None:
+    class Source(auth.AuthSource):
+        async def get_password(self, login: auth.LoginInfo) -> auth.Password:
+            return auth.Password(b"test")
+
+    async with _running_server(_DummyHandler(), auth_source=Source()) as port:
+        reader, writer = await asyncio.open_connection("127.0.0.1", port)
+        try:
+            writer.write(messages.Startup(parameters={"user": "alice"}).encode())
+            await writer.drain()
+            assert await asyncio.wait_for(reader.readexactly(9), timeout=2) == (
+                b"R\x00\x00\x00\x08\x00\x00\x00\x03"
+            )
+            writer.write(messages.Query("SELECT 1").encode())
+            await writer.drain()
+            error = await _await_with_data(reader)
+            assert error.startswith(b"E")
+            assert b"08P01" in error
+        finally:
+            writer.close()
+            await writer.wait_closed()
+
+
+async def test_oauth_requires_config() -> None:
+    class PasswordSource(auth.AuthSource):
+        async def get_password(self, login: auth.LoginInfo) -> auth.Password:
+            return auth.Password(b"")
+
+    with pytest.raises(ValueError, match="requires auth=OAuthConfig"):
+        await server.serve(_DummyHandler(), "127.0.0.1:1", auth_method="oauth")
+    with pytest.raises(TypeError, match="requires auth=OAuthConfig"):
+        await server.serve(
+            _DummyHandler(), "127.0.0.1:1", auth_method="oauth", auth=PasswordSource()
+        )
+
+
+async def test_trust_startup_waits_for_session_authorization() -> None:
+    class Refuse(server.SessionFactory[query.SimpleQueryHandler]):
+        async def open(self, login: auth.LoginInfo) -> query.SimpleQueryHandler:
+            raise errors.UserError(errors.ErrorInfo("ERROR", "28000", "session denied"))
+
+    async with _running_server(_DummyHandler(), session_factory=Refuse()) as port:
+        with pytest.raises(psycopg.OperationalError, match="FATAL:.*session denied"):
+            await asyncio.to_thread(
+                lambda: psycopg.connect(
+                    host="127.0.0.1", port=port, user="alice", sslmode="disable"
+                )
+            )
 
 
 async def test_simple_query_round_trip_over_tcp():
@@ -310,7 +567,7 @@ async def test_serve_rejects_invalid_address():
 
 async def test_serve_validates_security_options():
     with pytest.raises(ValueError, match="unsupported auth_method"):
-        await server.serve(_DummyHandler(), "127.0.0.1:1", auth_method="md5")  # type: ignore[arg-type]
+        await server.serve(_DummyHandler(), "127.0.0.1:1", auth_method="invalid")  # type: ignore[arg-type]
     with pytest.raises(ValueError, match="requires auth"):
         await server.serve(_DummyHandler(), "127.0.0.1:1", auth_method="scram-sha-256")
     with pytest.raises(ValueError, match="at least 4096"):

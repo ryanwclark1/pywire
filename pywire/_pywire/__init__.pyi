@@ -13,7 +13,7 @@ from pywire._pywire import errors as errors
 from pywire._pywire import messages as messages
 from pywire._pywire import query as query
 from pywire._pywire import types as types
-from pywire.auth import AuthSource, ScramVerifierSource
+from pywire.auth import AuthSource, OAuthConfig, ScramVerifierSource
 from pywire.query import ExtendedQueryHandler, SimpleQueryHandler
 from pywire.server import SessionFactory
 from pywire.session import Session
@@ -39,7 +39,7 @@ def serve(
     simple_query: SimpleQueryHandler,
     addr: str,
     *,
-    auth: AuthSource | ScramVerifierSource | None = None,
+    auth: AuthSource | ScramVerifierSource | OAuthConfig | None = None,
     extended: ExtendedQueryHandler | None = None,
     session_factory: SessionFactory[Session] | None = None,
     auth_method: str = "cleartext",
@@ -48,6 +48,7 @@ def serve(
     require_tls: bool = False,
     tls_client_ca: str | None = None,
     scram_iterations: int = 4096,
+    server_parameters: dict[str, str] | None = None,
     _shutdown: asyncio.Event | None = None,
     _unix_path: str | PathLike[str] | None = None,
 ) -> asyncio.Future[None]:

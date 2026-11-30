@@ -35,8 +35,8 @@ use bytes::Bytes;
 use futures::sink::{Sink, SinkExt};
 use pgwire::api::auth::sasl::{SCRAM_SHA_256_METHOD, SCRAM_SHA_256_PLUS_METHOD};
 use pgwire::api::auth::{
-    finish_authentication, protocol_negotiation, save_startup_parameters_to_metadata,
-    DefaultServerParameterProvider, LoginInfo, StartupHandler,
+    finish_authentication, protocol_negotiation, save_startup_parameters_to_metadata, LoginInfo,
+    StartupHandler,
 };
 use pgwire::api::{
     ClientInfo, ConnectionGuard, ConnectionHandle, ConnectionManager, PgWireConnectionState,
@@ -56,7 +56,7 @@ use x509_certificate::SignatureAlgorithm;
 use crate::auth::PyLoginInfo;
 use crate::errors::py_err_to_pywire;
 use crate::extended::PythonPortals;
-use crate::server::initialize_python_session;
+use crate::server::{initialize_python_session, StartupParameters};
 
 // ---------- ScramVerifier ---------------------------------------------
 
@@ -383,7 +383,7 @@ enum State {
 pub(crate) struct ScramVerifierStartupHandler {
     config: Arc<ScramVerifierConfig>,
     manager: Arc<ConnectionManager>,
-    parameters: DefaultServerParameterProvider,
+    parameters: StartupParameters,
     session_factory: Option<Arc<Py<PyAny>>>,
     resources: Arc<PythonPortals>,
     pids: RandomPidSecretKeyGenerator,
@@ -394,6 +394,7 @@ impl ScramVerifierStartupHandler {
     pub(crate) fn new(
         config: Arc<ScramVerifierConfig>,
         manager: Arc<ConnectionManager>,
+        parameters: StartupParameters,
         session_factory: Option<Arc<Py<PyAny>>>,
         resources: Arc<PythonPortals>,
     ) -> Self {
@@ -402,7 +403,7 @@ impl ScramVerifierStartupHandler {
             manager,
             session_factory,
             resources,
-            parameters: DefaultServerParameterProvider::default(),
+            parameters,
             pids: RandomPidSecretKeyGenerator::default(),
             state: Mutex::new(State::Initial),
         }
