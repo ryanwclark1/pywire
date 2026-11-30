@@ -22,6 +22,9 @@
 
 use std::fmt::Debug;
 use std::net::SocketAddr;
+#[cfg(unix)]
+use std::os::unix::fs::{FileTypeExt, MetadataExt};
+use std::path::PathBuf;
 use std::str::FromStr;
 use std::sync::Arc;
 
@@ -50,6 +53,8 @@ use pgwire::messages::response::TransactionStatus;
 use pgwire::messages::simplequery::Query;
 use pgwire::messages::{PgWireBackendMessage, PgWireFrontendMessage};
 use pgwire::tokio::process_socket;
+#[cfg(unix)]
+use pgwire::tokio::process_socket_unix;
 use pgwire::tokio::tokio_rustls::rustls::server::danger::ClientCertVerifier;
 use pgwire::tokio::tokio_rustls::rustls::server::WebPkiClientVerifier;
 use pgwire::tokio::tokio_rustls::rustls::{RootCertStore, ServerConfig};
@@ -57,7 +62,9 @@ use pgwire::tokio::TlsAcceptor;
 use pyo3::prelude::*;
 use pyo3_async_runtimes::tokio as pyo3_tokio;
 use rustls_pki_types::{pem::PemObject, CertificateDer, PrivateKeyDer};
-use tokio::net::TcpListener;
+use tokio::net::{TcpListener, TcpStream};
+#[cfg(unix)]
+use tokio::net::{UnixListener, UnixStream};
 use tokio::sync::watch;
 use tokio::task::JoinSet;
 
@@ -433,7 +440,104 @@ fn load_tls(
 
 // ---------- Python entry point ----------------------------------------
 
-/// Bind a TCP listener on `addr` and run the pywire server.
+enum ListenAddress {
+    Tcp(SocketAddr),
+    #[cfg(unix)]
+    Unix(PathBuf),
+}
+
+enum ServerListener {
+    Tcp(TcpListener),
+    #[cfg(unix)]
+    Unix {
+        listener: UnixListener,
+        _socket_file: UnixSocketFile,
+    },
+}
+
+enum AcceptedSocket {
+    Tcp(TcpStream),
+    #[cfg(unix)]
+    Unix(UnixStream),
+}
+
+#[cfg(unix)]
+struct UnixSocketFile {
+    path: PathBuf,
+    device: u64,
+    inode: u64,
+}
+
+#[cfg(unix)]
+impl UnixSocketFile {
+    fn capture(path: PathBuf) -> std::io::Result<Self> {
+        let info = std::fs::symlink_metadata(&path)?;
+        if !info.file_type().is_socket() {
+            return Err(std::io::Error::other("bound Unix socket path was replaced"));
+        }
+        Ok(Self {
+            path,
+            device: info.dev(),
+            inode: info.ino(),
+        })
+    }
+}
+
+#[cfg(unix)]
+impl Drop for UnixSocketFile {
+    fn drop(&mut self) {
+        let owns_path = std::fs::symlink_metadata(&self.path).is_ok_and(|info| {
+            info.file_type().is_socket() && info.dev() == self.device && info.ino() == self.inode
+        });
+        if owns_path {
+            let _ = std::fs::remove_file(&self.path);
+        }
+    }
+}
+
+impl ServerListener {
+    async fn bind(addr: ListenAddress) -> PyResult<Self> {
+        match addr {
+            ListenAddress::Tcp(addr) => {
+                TcpListener::bind(addr).await.map(Self::Tcp).map_err(|err| {
+                    pyo3::exceptions::PyOSError::new_err(format!("bind {addr} failed: {err}"))
+                })
+            }
+            #[cfg(unix)]
+            ListenAddress::Unix(path) => {
+                let bind_error = |err| {
+                    pyo3::exceptions::PyOSError::new_err(format!(
+                        "bind {} failed: {err}",
+                        path.display()
+                    ))
+                };
+                let cleanup_path = std::path::absolute(&path).map_err(bind_error)?;
+                let listener = UnixListener::bind(&path).map_err(bind_error)?;
+                let socket_file = UnixSocketFile::capture(cleanup_path).map_err(bind_error)?;
+                Ok(Self::Unix {
+                    listener,
+                    _socket_file: socket_file,
+                })
+            }
+        }
+    }
+
+    async fn accept(&self) -> std::io::Result<AcceptedSocket> {
+        match self {
+            Self::Tcp(listener) => listener
+                .accept()
+                .await
+                .map(|(sock, _)| AcceptedSocket::Tcp(sock)),
+            #[cfg(unix)]
+            Self::Unix { listener, .. } => listener
+                .accept()
+                .await
+                .map(|(sock, _)| AcceptedSocket::Unix(sock)),
+        }
+    }
+}
+
+/// Bind a listener on `addr` and run the pywire server.
 ///
 /// `simple_query` is an instance of a `pywire.query.SimpleQueryHandler`
 /// subclass. `auth` is an optional instance of a
@@ -446,7 +550,7 @@ fn load_tls(
 /// cancel via `asyncio.Task.cancel` to stop.
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
-#[pyo3(signature = (simple_query, addr, *, auth = None, extended = None, session_factory = None, auth_method = "cleartext", tls_cert = None, tls_key = None, require_tls = false, tls_client_ca = None, scram_iterations = 4096, _shutdown = None))]
+#[pyo3(signature = (simple_query, addr, *, auth = None, extended = None, session_factory = None, auth_method = "cleartext", tls_cert = None, tls_key = None, require_tls = false, tls_client_ca = None, scram_iterations = 4096, _shutdown = None, _unix_path = None))]
 fn serve<'py>(
     py: Python<'py>,
     simple_query: Bound<'py, PyAny>,
@@ -461,10 +565,25 @@ fn serve<'py>(
     tls_client_ca: Option<String>,
     scram_iterations: usize,
     _shutdown: Option<Py<PyAny>>,
+    _unix_path: Option<PathBuf>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let socket_addr = SocketAddr::from_str(&addr).map_err(|e| {
-        pyo3::exceptions::PyValueError::new_err(format!("invalid address {addr:?}: {e}"))
-    })?;
+    let socket_addr = if let Some(_path) = _unix_path {
+        if require_tls || tls_cert.is_some() || tls_key.is_some() || tls_client_ca.is_some() {
+            return Err(pyo3::exceptions::PyValueError::new_err(
+                "TLS is unavailable for Unix-domain sockets",
+            ));
+        }
+        #[cfg(not(unix))]
+        return Err(pyo3::exceptions::PyNotImplementedError::new_err(
+            "Unix-domain listeners are unavailable on this platform",
+        ));
+        #[cfg(unix)]
+        ListenAddress::Unix(_path)
+    } else {
+        ListenAddress::Tcp(SocketAddr::from_str(&addr).map_err(|e| {
+            pyo3::exceptions::PyValueError::new_err(format!("invalid address {addr:?}: {e}"))
+        })?)
+    };
 
     let auth_method = match (auth.is_some(), auth_method) {
         (false, "cleartext" | "trust") => AuthMethod::Trust,
@@ -554,9 +673,7 @@ fn serve<'py>(
     let task_locals = pyo3_tokio::get_current_locals(py)?;
 
     pyo3_tokio::future_into_py(py, async move {
-        let listener = TcpListener::bind(socket_addr).await.map_err(|e| {
-            pyo3::exceptions::PyOSError::new_err(format!("bind {socket_addr} failed: {e}"))
-        })?;
+        let listener = ServerListener::bind(socket_addr).await?;
         let shutdown = async {
             if let Some(event) = _shutdown {
                 let future = Python::attach(|py| {
@@ -579,7 +696,7 @@ fn serve<'py>(
             // surface as a Python OSError. Marked LCOV_EXCL_LINE because
             // reliably triggering a mid-listen accept failure from a
             // test isn't worth the contortion.
-            let (sock, _peer) = tokio::select! {
+            let sock = tokio::select! {
                 result = &mut shutdown => {
                     result?;
                     break;
@@ -607,7 +724,13 @@ fn serve<'py>(
                             // Close has finished and removed its resource entry.
                             let _closing = resources.closing.lock().await;
                         } => {},
-                        _ = process_socket(sock, tls_acceptor, handlers) => {},
+                        _ = async {
+                            match sock {
+                                AcceptedSocket::Tcp(sock) => process_socket(sock, tls_acceptor, handlers).await,
+                                #[cfg(unix)]
+                                AcceptedSocket::Unix(sock) => process_socket_unix(sock, handlers).await,
+                            }
+                        } => {},
                     }
                     resources.cleanup().await;
                 })
@@ -643,4 +766,20 @@ pub fn register(parent: &Bound<'_, PyModule>) -> PyResult<()> {
     parent.add_function(wrap_pyfunction!(serve, parent)?)?;
     parent.add_function(wrap_pyfunction!(_test_bind_ephemeral, parent)?)?;
     Ok(())
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cleanup_guard_captures_socket_files_only() {
+        let ordinary_file = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+        assert_eq!(
+            UnixSocketFile::capture(ordinary_file)
+                .err()
+                .map(|error| error.kind()),
+            Some(std::io::ErrorKind::Other)
+        );
+    }
 }

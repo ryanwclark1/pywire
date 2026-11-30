@@ -25,7 +25,7 @@ one another.
 
 | Capability | Rust pgwire | Python pywire |
 | --- | --- | --- |
-| Accept connections | Tokio TCP and Unix socket processing | [`serve`](api/server.md) binds TCP. [`serve_forever`](api/sync.md) wraps it for synchronous callers. |
+| Accept connections | Tokio TCP and Unix socket processing | [`serve`](api/server.md) and [`serve_forever`](api/sync.md) accept TCP addresses and [`UnixSocket`](guides/lifecycle.md#unix-domain-sockets). |
 | Per-connection state | Session extensions, statement stores, and portals | [`SessionFactory[S]`](guides/sessions.md) creates a Python session per connection |
 | Authentication | Built-in trust, cleartext, MD5, SCRAM-SHA-256, and SASL OAuth handlers | [Trust, cleartext, SCRAM-SHA-256, and stored SCRAM verifiers](guides/authentication.md). MD5 and OAuth have no Python startup handler. |
 | TLS and client certificates | TLS with a caller-supplied rustls acceptor | [`TLSConfig`](guides/tls.md) supports required TLS and mutual TLS with a PEM client CA bundle |

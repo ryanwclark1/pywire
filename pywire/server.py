@@ -56,6 +56,7 @@ from __future__ import annotations
 import abc
 import asyncio
 from dataclasses import dataclass
+from os import PathLike
 from typing import Generic, Literal, TypeAlias, TypeVar
 
 from pywire._pywire import serve as _serve
@@ -67,6 +68,13 @@ AuthMethod: TypeAlias = Literal["trust", "cleartext", "scram-sha-256", "scram-sh
 """Values accepted by `serve(auth_method=...)`."""
 
 S_co = TypeVar("S_co", bound=Session, covariant=True)
+
+
+@dataclass(frozen=True)
+class UnixSocket:
+    """Filesystem address for a PostgreSQL Unix-domain listener."""
+
+    path: str | PathLike[str]
 
 
 @dataclass(frozen=True)
@@ -107,7 +115,7 @@ class SessionFactory(abc.ABC, Generic[S_co]):
 
 async def serve(
     simple_query: SimpleQueryHandler,
-    addr: str,
+    addr: str | UnixSocket,
     *,
     auth: AuthSource | ScramVerifierSource | None = None,
     extended: ExtendedQueryHandler | None = None,
@@ -116,7 +124,7 @@ async def serve(
     tls: TLSConfig | None = None,
     scram_iterations: int = 4096,
 ) -> None:
-    """Async wrapper around the Rust accept loop.
+    """Run the Rust accept loop on a TCP address or a Unix socket.
 
     Wrapping in a coroutine (rather than re-exporting the
     `pyo3-async-runtimes` Future directly) makes the entry point work
@@ -128,9 +136,13 @@ async def serve(
     repeated cancellation does not interrupt them.
     """
     shutdown = asyncio.Event()
+    if isinstance(addr, UnixSocket):
+        address, unix_path = "", addr.path
+    else:
+        address, unix_path = addr, None
     running = _serve(
         simple_query,
-        addr,
+        address,
         auth=auth,
         extended=extended,
         session_factory=session_factory,
@@ -141,6 +153,7 @@ async def serve(
         tls_client_ca=tls.client_ca if tls else None,
         scram_iterations=scram_iterations,
         _shutdown=shutdown,
+        _unix_path=unix_path,
     )
     try:
         await asyncio.shield(running)
@@ -155,4 +168,4 @@ async def serve(
         raise
 
 
-__all__ = ["AuthMethod", "SessionFactory", "TLSConfig", "serve"]
+__all__ = ["AuthMethod", "SessionFactory", "TLSConfig", "UnixSocket", "serve"]

@@ -6,6 +6,7 @@ these classes. Names starting with `_test_` are test hooks, not public API.
 
 import asyncio
 from collections.abc import Awaitable
+from os import PathLike
 
 from pywire._pywire import auth as auth
 from pywire._pywire import errors as errors
@@ -48,6 +49,7 @@ def serve(
     tls_client_ca: str | None = None,
     scram_iterations: int = 4096,
     _shutdown: asyncio.Event | None = None,
+    _unix_path: str | PathLike[str] | None = None,
 ) -> asyncio.Future[None]:
     """Bind `addr` and run the accept loop; use `pywire.server.serve` instead."""
 
