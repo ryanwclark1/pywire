@@ -690,14 +690,14 @@ macro_rules! negotiation_response {
 
             #[classmethod]
             fn decode(_cls: &Bound<'_, PyType>, data: &[u8]) -> PyResult<Self> {
-                if let Some(&byte) = data.first() {
-                    if !matches!(byte, $pg::BYTE_ACCEPT | $pg::BYTE_REFUSE) {
-                        return Err(crate::errors::pywire_to_py_err(
-                            pgwire::error::PgWireError::InvalidMessageType(byte),
-                        ));
+                match data.first().copied() {
+                    Some($pg::BYTE_ACCEPT | $pg::BYTE_REFUSE) | None => {
+                        decode_from_slice::<$pg>(data).map(Self::from)
                     }
+                    Some(byte) => Err(crate::errors::pywire_to_py_err(
+                        pgwire::error::PgWireError::InvalidMessageType(byte),
+                    )),
                 }
-                decode_from_slice::<$pg>(data).map(Self::from)
             }
 
             fn __repr__(&self) -> String {

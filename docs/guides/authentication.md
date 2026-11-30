@@ -34,9 +34,15 @@ factories can reject a connection before the server reports startup success.
 Pass `OAuthConfig(issuer, scope, validator)` as `auth` and select
 `auth_method="oauth"`. Implement `OAuthValidator.validate(token, username,
 issuer, required_scopes)` to verify the token and return an
-`OAuthValidation` with the authorized identity. pgwire negotiates
-`OAUTHBEARER` and checks the identity against the requested database user.
-Use [TLS](tls.md) for bearer token connections.
+`OAuthValidation` with the authorized identity. pywire requires the
+`authn_id` to match the requested database role. If you set
+`skip_usermapping=True`, your validator must check that the authenticated
+identity is allowed to act as `username`.
+
+Supply a certificate and key with [`TLSConfig`](tls.md). pywire rejects
+plaintext before advertising `OAUTHBEARER`, even if the TLS configuration
+ordinarily permits plaintext. The mechanism requires TLS to protect the
+bearer token. [RFC 7628](https://www.rfc-editor.org/rfc/rfc7628.html#section-3)
 
 ## SCRAM with salted passwords
 
