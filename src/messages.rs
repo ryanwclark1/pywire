@@ -755,8 +755,8 @@ fn decode_frontend(
             Frontend::CopyData(m) => PyCopyData::from(m).into_py_any(py),
             Frontend::CopyFail(m) => PyCopyFail::from(m).into_py_any(py),
             Frontend::CopyDone(m) => PyCopyDone::from(m).into_py_any(py),
-        }?;
-        return Ok(Some((owned, consumed)));
+        };
+        return owned.map(|message| Some((message, consumed)));
     }
 }
 

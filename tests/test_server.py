@@ -122,14 +122,17 @@ async def _running_server(  # type: ignore[no-untyped-def]
 
 
 async def test_startup_parameters_override_wire_defaults() -> None:
+    def read_parameters(port: int) -> tuple[str | None, str | None]:
+        with psycopg.connect(host="127.0.0.1", port=port, user="alice", sslmode="disable") as conn:
+            return (
+                conn.info.parameter_status("application_name"),
+                conn.info.parameter_status("client_encoding"),
+            )
+
     async with _running_server(
         _DummyHandler(), server_parameters={"application_name": "pywire-test"}
     ) as port:
-        async with await psycopg.AsyncConnection.connect(
-            host="127.0.0.1", port=port, user="alice", sslmode="disable"
-        ) as conn:
-            assert conn.info.parameter_status("application_name") == "pywire-test"
-            assert conn.info.parameter_status("client_encoding") == "UTF8"
+        assert await asyncio.to_thread(read_parameters, port) == ("pywire-test", "UTF8")
 
 
 async def test_startup_parameters_reject_nul() -> None:
@@ -146,15 +149,16 @@ async def test_md5_authentication_with_psycopg() -> None:
             digest = hashlib.md5(inner + salt, usedforsecurity=False).hexdigest()
             return auth.Password(f"md5{digest}".encode(), salt=salt)
 
-    async with _running_server(_DummyHandler(), auth_source=Md5Source(), auth_method="md5") as port:
-        async with await psycopg.AsyncConnection.connect(
-            host="127.0.0.1", port=port, user="alice", password="correct", sslmode="disable"
+    def connect(port: int, password: str) -> None:
+        with psycopg.connect(
+            host="127.0.0.1", port=port, user="alice", password=password, sslmode="disable"
         ) as conn:
             assert not conn.closed
+
+    async with _running_server(_DummyHandler(), auth_source=Md5Source(), auth_method="md5") as port:
+        await asyncio.to_thread(connect, port, "correct")
         with pytest.raises(psycopg.OperationalError, match="authentication"):
-            await psycopg.AsyncConnection.connect(
-                host="127.0.0.1", port=port, user="alice", password="wrong", sslmode="disable"
-            )
+            await asyncio.to_thread(connect, port, "wrong")
 
 
 async def test_md5_requires_an_auth_source() -> None:
@@ -169,8 +173,8 @@ async def test_md5_rejects_an_incorrect_salt_length() -> None:
 
     async with _running_server(_DummyHandler(), auth_source=BadSalt(), auth_method="md5") as port:
         with pytest.raises(psycopg.OperationalError, match="FATAL:.*four-byte salt"):
-            await psycopg.AsyncConnection.connect(
-                host="127.0.0.1", port=port, user="alice", sslmode="disable"
+            await asyncio.to_thread(
+                psycopg.connect, host="127.0.0.1", port=port, user="alice", sslmode="disable"
             )
 
 
@@ -230,8 +234,8 @@ async def test_trust_startup_waits_for_session_authorization() -> None:
 
     async with _running_server(_DummyHandler(), session_factory=Refuse()) as port:
         with pytest.raises(psycopg.OperationalError, match="FATAL:.*session denied"):
-            await psycopg.AsyncConnection.connect(
-                host="127.0.0.1", port=port, user="alice", sslmode="disable"
+            await asyncio.to_thread(
+                psycopg.connect, host="127.0.0.1", port=port, user="alice", sslmode="disable"
             )
 
 
