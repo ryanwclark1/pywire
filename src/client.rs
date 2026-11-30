@@ -454,9 +454,7 @@ impl Transport {
                     // Raw receive delivers the ErrorResponse to the caller, who owns
                     // the rest of the exchange. High-level operations must finish it.
                     let reusable = !fatal(&info) && (result.is_ok() || session.ready);
-                    if result.is_err() {
-                        result = Err(ClientError::RemoteError(info));
-                    }
+                    result = result.map_err(|_| ClientError::RemoteError(info));
                     reusable
                 }
                 None => result.is_ok(),
