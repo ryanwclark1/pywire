@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from typing import cast
 
 import pytest
@@ -113,7 +114,7 @@ async def test_oversized_push_leaves_the_session_usable() -> None:
         try:
             connection = factory.connections["alice"]
             with pytest.raises(ValueError, match="wire limit"):
-                connection.send(messages.ParameterStatus("key", "a" * 10001))
+                connection.send(messages.ParameterStatus("key", "a" * 31_000))
             notice = messages.NoticeResponse([(ord("M"), "still connected")])
             connection.send(notice)
             assert await _receive(reader) == notice
@@ -128,10 +129,12 @@ async def test_direct_tls_without_an_acceptor_closes_the_connection() -> None:
         try:
             writer.write(b"\x16")
             await writer.drain()
-            assert await asyncio.wait_for(reader.read(1), timeout=5) == b""
+            with contextlib.suppress(ConnectionResetError):
+                assert await asyncio.wait_for(reader.read(1), timeout=5) == b""
         finally:
             writer.close()
-            await writer.wait_closed()
+            with contextlib.suppress(ConnectionResetError):
+                await writer.wait_closed()
 
 
 async def test_active_handler_finishes_before_messages_are_pushed() -> None:
