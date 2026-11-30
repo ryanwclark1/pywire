@@ -27,6 +27,16 @@ async def main() -> None:
 bad address, an unknown `auth_method` or unreadable PEM data, and `OSError`
 for missing certificate files or a port already in use.
 
+### Unix-domain sockets
+
+On Unix platforms, pass a filesystem address as `UnixSocket(path)`. For
+example, a server listening on `/tmp/pywire/.s.PGSQL.5433` accepts
+`psql -h /tmp/pywire -p 5433` in PostgreSQL's usual socket naming scheme.
+Create the parent directory before starting the server. The server removes
+its socket file on shutdown and refuses to replace an existing path. Use
+the directory's permissions to control access. TLS is available on TCP
+listeners.
+
 ## Stopping
 
 Cancelling the task stops accepting connections, then **waits** for the

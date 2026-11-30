@@ -35,13 +35,13 @@ import contextlib
 from pywire import server
 from pywire.auth import AuthSource, ScramVerifierSource
 from pywire.query import ExtendedQueryHandler, SimpleQueryHandler
-from pywire.server import AuthMethod, SessionFactory, TLSConfig
+from pywire.server import AuthMethod, SessionFactory, TLSConfig, UnixSocket
 from pywire.session import Session
 
 
 def serve_forever(
     simple_query: SimpleQueryHandler,
-    addr: str,
+    addr: str | UnixSocket,
     *,
     auth: AuthSource | ScramVerifierSource | None = None,
     extended: ExtendedQueryHandler | None = None,

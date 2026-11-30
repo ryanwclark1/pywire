@@ -48,6 +48,7 @@ def serve(
     tls_client_ca: str | None = None,
     scram_iterations: int = 4096,
     _shutdown: asyncio.Event | None = None,
+    _unix_socket: bool = False,
 ) -> asyncio.Future[None]:
     """Bind `addr` and run the accept loop; use `pywire.server.serve` instead."""
 
