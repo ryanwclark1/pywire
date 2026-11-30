@@ -61,6 +61,26 @@ async def test_raw_query_returns_typed_messages():
 
 
 @unix
+async def test_native_client_rejects_invalid_wire_inputs() -> None:
+    native = pytest.importorskip("pywire._pywire.client")
+    with pytest.raises(ValueError):
+        await native.connect(dsn(1), [b"invalid certificate DER"])
+
+    async with _running_server(Echo()) as port:
+        conn = await native.connect(dsn(port), [])
+        try:
+            with pytest.raises(ValueError, match="expected one complete frontend message"):
+                await conn.send(b"")
+            query_frame = messages.Query("raw").encode()
+            with pytest.raises(ValueError, match="expected one complete frontend message"):
+                await conn.send(query_frame + query_frame)
+            await conn.send(query_frame)
+            assert isinstance(await conn.receive(), messages.RowDescription)
+        finally:
+            await conn.close()
+
+
+@unix
 async def test_cancel_uses_independent_connection():
     started = asyncio.Event()
 
