@@ -1,14 +1,17 @@
 # Prepared statements
 
-Drivers use the *extended query* protocol whenever a query has parameters,
-and for explicit prepared statements. Instead of one `Query` message the
-client sends a pipeline:
+Drivers use the *extended query* protocol for parameterized queries and
+explicit prepared statements. This example shows an exchange with a portal
+description.
 
-```
-Parse ─▶ Bind ─▶ Describe ─▶ Execute ─▶ Sync
-  │        │         │           │
-parse_  bind_    describe_    do_query(portal, max_rows)
-statement portal  portal / _statement
+```mermaid
+flowchart TD
+    accTitle: Extended query messages and Python callbacks
+    accDescr: Parse calls parse_statement, Bind calls bind_portal, Describe can call describe_portal, and Execute calls do_query. Sync ends the exchange with ReadyForQuery.
+    parse["Parse<br/>parse_statement()"] --> bind["Bind<br/>bind_portal()"]
+    bind --> describe["Describe portal<br/>describe_portal()"]
+    describe --> execute["Execute<br/>do_query(portal, max_rows)"]
+    execute --> sync["Sync<br/>Server sends ReadyForQuery"]
 ```
 
 pgwire tracks statement and portal state per connection and calls your

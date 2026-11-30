@@ -1,21 +1,58 @@
 # Wire protocol concepts
 
-PostgreSQL clients and servers exchange a stream of typed messages over a
-plain TCP socket (optionally upgraded to TLS). pywire — through pgwire —
-takes care of the bytes; you write the business logic.
+The PostgreSQL wire protocol defines the messages a PostgreSQL client and
+server exchange over a connection. SQL is one kind of payload. The same
+protocol carries startup parameters, authentication, typed rows, errors,
+and bulk data.
 
-## Two phases
+An application that connects with `psql` or a Python driver expects this
+message exchange from the server. pywire uses Rust pgwire to accept those
+connections, decode messages, and encode responses. Your Python handlers
+decide how to execute a request and what to return.
 
+```mermaid
+flowchart TD
+    accTitle: Client, pywire server, and application handler
+    accDescr: A client sends PostgreSQL protocol messages to pywire. Pywire calls the application handler and translates the returned result into protocol messages.
+    client["PostgreSQL client"] <-->|"Protocol messages"| server["pywire server"]
+    server <-->|"Handler calls and results"| app["Your Python code"]
 ```
-┌─────────────────┐         ┌─────────────────┐
-│   Startup       │ ──────▶ │  Steady state   │
-│                 │         │                 │
-│ • Version       │         │ • Simple query  │
-│ • SSL upgrade   │         │ • Extended      │
-│ • Auth          │         │   query         │
-│ • Parameters    │         │ • COPY          │
-└─────────────────┘         │ • Notifications │
-                            └─────────────────┘
+
+## When to use pywire
+
+Use pywire when an existing PostgreSQL client needs to connect to behavior
+you implement in Python. For example, you can expose an analytics backend to
+a SQL tool, route a supported set of queries to another service, or test a
+client against a server that returns specific rows or SQLSTATEs.
+
+Plan for the behavior your clients expect. A handler for a few report
+queries might only need to return the right columns and rows. A general SQL
+client might also inspect system catalogs, issue transaction commands, or
+use prepared statements. Your application supplies those semantics and any
+storage it needs. For a general-purpose SQL database with PostgreSQL's
+planner, storage, and transaction engine, run PostgreSQL itself.
+
+## Choosing a Python package
+
+| Package | Role | Use it when |
+| --- | --- | --- |
+| pywire | PostgreSQL protocol server | Other programs need to connect to your Python service as a PostgreSQL endpoint. |
+| [Psycopg 3](https://www.psycopg.org/psycopg3/docs/) | Synchronous and asynchronous PostgreSQL client | Your Python app needs a DB-API driver to query a PostgreSQL-compatible server. |
+| [asyncpg](https://magicstack.github.io/asyncpg/current/) | PostgreSQL client for asyncio | Your Python app needs an async client with PostgreSQL-specific types and prepared statements. |
+| [SQLAlchemy](https://docs.sqlalchemy.org/en/20/intro.html) | SQL toolkit and ORM | Your app needs query construction or object mapping on top of a database driver. |
+
+A test can use a client package and pywire together. For example, run a
+pywire server with a test handler, then connect to it with Psycopg.
+
+## What happens on a connection
+
+```mermaid
+flowchart TD
+    accTitle: PostgreSQL connection phases
+    accDescr: The client connects, negotiates startup settings, then exchanges queries and results until the connection closes.
+    connect["Open a TCP connection"] --> startup["Startup<br/>Version, optional TLS, authentication, parameters"]
+    startup -->|ReadyForQuery| ready["Steady state<br/>Simple queries, extended queries, COPY"]
+    ready --> close["Close the connection"]
 ```
 
 1. **Startup.** Client and server negotiate the protocol version, optionally

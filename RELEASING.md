@@ -10,7 +10,10 @@ package there or recommend `pip install pywire`.
 2. Update `Cargo.toml`, `Cargo.lock`, and `pyproject.toml` together. A new
    upstream minor starts at the matching pywire `X.Y.0`; binding-only changes
    increment pywire's patch version.
-3. Update `CHANGELOG.md` and the documentation's version references.
+3. Update `CHANGELOG.md` and the documentation's version references. Review
+   the feature matrix in `docs/feature-matrix.md` against the Rust APIs and
+   Python bindings for the new versions, then update the reviewed pair and
+   upstream version link.
 4. Run the complete CI gate and build a wheel from a clean checkout.
 5. Merge the reviewed change, then tag the exact commit as `vX.Y.Z`.
 

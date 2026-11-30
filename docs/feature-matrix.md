@@ -1,0 +1,42 @@
+# pgwire and pywire feature matrix
+
+Reviewed for **pywire 0.42.0** and **pgwire 0.42.3**.
+
+[pgwire](https://github.com/sunng87/pgwire/tree/v0.42.3) is the Rust implementation.
+pywire builds it with the `server-api-ring` feature and exposes selected server
+capabilities to Python. The pgwire column includes APIs that require other
+Cargo features. See [Versioning](versioning.md) for how the versions track
+one another.
+
+## Queries and data
+
+| Capability | Rust pgwire | Python pywire |
+| --- | --- | --- |
+| Simple SQL queries | `SimpleQueryHandler` | [`SimpleQueryHandler.do_query`](guides/simple-queries.md) |
+| Prepared and parameterized queries | `ExtendedQueryHandler`, statements, and portals | [`ExtendedQueryHandler`](guides/extended-query.md), with Python statement and portal objects |
+| Stream query results | A stream of encoded rows | [`Response.stream`](guides/streaming.md) from an async iterable of rows |
+| Text and binary field values | Field format codes and PostgreSQL type OIDs | [`Format` and `Type`](guides/types-and-formats.md), including custom nonzero OIDs |
+| COPY FROM STDIN and TO STDOUT | `CopyHandler` and COPY responses | [`Response.copy_in` and `Response.copy_out`](guides/copy.md) |
+| Bidirectional COPY | `Response::CopyBoth` | No `CopyBoth` response |
+| Custom PostgreSQL errors | `PgWireError::UserError` and `ErrorInfo` | [`UserError(ErrorInfo(...))`](guides/errors.md) carries a SQLSTATE and error fields |
+| SQL execution and storage | Supplied by the application | Supplied by the application |
+
+## Connections and authentication
+
+| Capability | Rust pgwire | Python pywire |
+| --- | --- | --- |
+| Accept connections | Tokio TCP and Unix socket processing | [`serve`](api/server.md) binds TCP. [`serve_forever`](api/sync.md) wraps it for synchronous callers. |
+| Per-connection state | Session extensions, statement stores, and portals | [`SessionFactory[S]`](guides/sessions.md) creates a Python session per connection |
+| Authentication | Built-in trust, cleartext, MD5, SCRAM-SHA-256, and SASL OAuth handlers | [Trust, cleartext, SCRAM-SHA-256, and stored SCRAM verifiers](guides/authentication.md). MD5 and OAuth have no Python startup handler. |
+| TLS and client certificates | TLS with a caller-supplied rustls acceptor | [`TLSConfig`](guides/tls.md) supports required TLS and mutual TLS with a PEM client CA bundle |
+| Query cancellation | Cancel request handlers and connection management | [Cancels the running Python query coroutine](guides/lifecycle.md#cancel-requests) |
+
+## Protocol APIs
+
+| Capability | Rust pgwire | Python pywire |
+| --- | --- | --- |
+| Message encoding and decoding | Rust frontend and backend message types | [`pywire.messages`](guides/messages.md) exposes selected codecs for queries, startup, COPY, and other messages |
+| Unsolicited notices and notifications | Rust handlers can send messages through the client sink | Notice and notification codecs are available. Server handlers have no general send API. |
+| Client connections | Optional Rust client API | Use a Python driver such as [Psycopg or asyncpg](concepts.md#choosing-a-python-package) |
+
+For examples of where the server API fits, see [When to use pywire](concepts.md#when-to-use-pywire).

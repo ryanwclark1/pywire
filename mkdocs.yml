@@ -12,7 +12,6 @@ theme:
   features:
     - navigation.instant
     - navigation.tracking
-    - navigation.sections
     - navigation.top
     - content.code.copy
     - content.action.edit
@@ -52,7 +51,11 @@ plugins:
 markdown_extensions:
   - admonition
   - pymdownx.details
-  - pymdownx.superfences
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
   - pymdownx.highlight:
       anchor_linenums: true
   - pymdownx.inlinehilite
@@ -68,36 +71,41 @@ markdown_extensions:
 
 nav:
   - Home: index.md
-  - Install: install.md
-  - Quickstart: quickstart.md
-  - Wire protocol concepts: concepts.md
-  - User guide:
+  - Get started:
+      - Install: install.md
+      - Quickstart: quickstart.md
+      - Wire protocol concepts: concepts.md
+      - pgwire feature matrix: feature-matrix.md
+  - Build a server:
       - Simple queries: guides/simple-queries.md
-      - Types and formats: guides/types-and-formats.md
       - Prepared statements: guides/extended-query.md
-      - Per-connection sessions: guides/sessions.md
+      - Types and formats: guides/types-and-formats.md
       - Streaming results: guides/streaming.md
-      - COPY: guides/copy.md
-      - Errors: guides/errors.md
+      - Bulk data with COPY: guides/copy.md
+      - Error handling: guides/errors.md
+  - Run a server:
+      - Per-connection sessions: guides/sessions.md
+      - Server lifecycle: guides/lifecycle.md
       - Authentication: guides/authentication.md
       - TLS: guides/tls.md
-      - Server lifecycle: guides/lifecycle.md
-      - Wire messages: guides/messages.md
+  - Testing and tools:
       - Testing your server: guides/testing.md
       - Typing: guides/typing.md
+      - Wire messages: guides/messages.md
   - API reference:
       - Overview: api.md
-      - Server: api/server.md
-      - Query: api/query.md
-      - Sessions: api/session.md
-      - Types: api/types.md
-      - COPY: api/copy.md
-      - Auth: api/auth.md
-      - Errors: api/errors.md
-      - Messages: api/messages.md
-      - Sync: api/sync.md
-  - Versioning: versioning.md
-  - Releasing: releasing.md
-  - Contributing: contributing.md
+      - pywire.server: api/server.md
+      - pywire.query: api/query.md
+      - pywire.session: api/session.md
+      - pywire.types: api/types.md
+      - pywire.copy: api/copy.md
+      - pywire.auth: api/auth.md
+      - pywire.errors: api/errors.md
+      - pywire.messages: api/messages.md
+      - pywire.sync: api/sync.md
+  - Project:
+      - Versioning: versioning.md
+      - Releasing: releasing.md
+      - Contributing: contributing.md
 
 strict: true

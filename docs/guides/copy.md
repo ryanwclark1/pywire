@@ -1,17 +1,23 @@
-# COPY
+# Bulk data with COPY { #copy }
 
 `COPY ... FROM STDIN` and `COPY ... TO STDOUT` move bulk data in a
 sub-protocol of a normal query. Your handler starts one by returning a COPY
-response from `do_query`; pgwire runs the message exchange.
-
-```python
---8<-- "examples/copy_data.py"
-```
+response from `do_query`. pgwire runs the message exchange.
 
 ## COPY FROM STDIN (client → server)
 
 Return `Response.copy_in(handler, columns=n, format=Format.TEXT)`. pgwire
-sends `CopyInResponse`, and then:
+sends `CopyInResponse` before the client starts sending data.
+
+```mermaid
+flowchart TD
+    accTitle: COPY FROM STDIN message flow
+    accDescr: The server enters copy-in mode. The client sends chunks and then either completes the copy or aborts it.
+    request["Client requests COPY FROM STDIN"] --> ready["Server sends CopyInResponse"]
+    ready --> transfer["on_copy_data() for each CopyData"]
+    transfer -->|CopyDone| done["on_copy_done()<br/>Server sends COPY n"]
+    transfer -->|CopyFail| abort["on_copy_fail()<br/>Server sends error 57014"]
+```
 
 1. `await handler.on_copy_data(chunk)` runs for each `CopyData` message.
    Chunks are opaque bytes and **need not align with rows**, so buffer them.
@@ -38,6 +44,28 @@ Return `Response.copy_out(chunks, columns=n, format=Format.TEXT)`, where
 message and counts as one row in the `COPY n` tag, so **yield one row per
 chunk**.
 
+```mermaid
+---
+config:
+    sequence:
+        mirrorActors: false
+        messageMargin: 24
+---
+sequenceDiagram
+    accTitle: COPY TO STDOUT message flow
+    accDescr: The server enters copy-out mode, streams a data message for each chunk from the async iterable, and reports the row count.
+    participant C as Client
+    participant S as pywire
+    C->>S: COPY TO STDOUT
+    S-->>C: CopyOutResponse
+    loop Each chunk
+        S->>S: Read next chunk
+        S-->>C: CopyData
+    end
+    S-->>C: CopyDone
+    S-->>C: COPY n
+```
+
 ## Formats
 
 pywire does not parse COPY data. For `format=Format.TEXT` (also used by CSV),
@@ -54,3 +82,11 @@ rows are lines in PostgreSQL's text or CSV COPY format. For
     then the error. That's upstream pgwire behavior; libpq-based clients
     report it as a protocol error rather than the original SQLSTATE.
     Validate the export before you return `copy_out` where you can.
+
+## Runnable example
+
+```python
+--8<-- "examples/copy_data.py"
+```
+
+See the [`pywire.copy` API reference](../api/copy.md) for the callback signatures.
