@@ -5,6 +5,7 @@ these classes. Names starting with `_test_` are test hooks, not public API.
 """
 
 import asyncio
+import sys
 from collections.abc import Awaitable
 from os import PathLike
 
@@ -17,6 +18,9 @@ from pywire.auth import AuthSource, OAuthConfig, ScramVerifierSource
 from pywire.query import ExtendedQueryHandler, SimpleQueryHandler
 from pywire.server import SessionFactory
 from pywire.session import Session
+
+if sys.platform != "win32":
+    from pywire._pywire import client as client
 
 __all__ = [
     "supported_protocol_range",
@@ -31,6 +35,9 @@ __all__ = [
     "_test_await_python_coro",
     "_test_async_add",
 ]
+
+if sys.platform != "win32":
+    __all__ += ["client"]
 
 def supported_protocol_range() -> tuple[int, int]:
     """Return the (earliest, latest) PostgreSQL protocol versions supported by pgwire."""

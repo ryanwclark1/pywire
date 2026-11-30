@@ -61,6 +61,32 @@ jobs:
           ./actionlint -color
         shell: bash
 
+  postgres-client:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: pywire-ci
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -e '.[dev]'
+      - name: Exercise the native client against PostgreSQL
+        env:
+          PYWIRE_TEST_POSTGRES_DSN: host=127.0.0.1 port=5432 user=postgres password=pywire-ci dbname=postgres sslmode=disable
+        run: pytest -q --no-cov tests/test_client.py
+
   audit:
     runs-on: ubuntu-latest
     steps:
@@ -115,6 +141,8 @@ jobs:
 
       - name: Run pytest
         if: matrix.os != 'ubuntu-latest' || matrix.python != '3.12'
+        env:
+          PYWIRE_PLATFORM_COVERAGE_OMIT: ${{ matrix.os == 'windows-latest' && '*/pywire/client.py' || '' }}
         run: pytest -q
 
       - name: Run full coverage gate
