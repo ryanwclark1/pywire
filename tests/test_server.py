@@ -180,7 +180,18 @@ async def test_md5_rejects_an_incorrect_salt_length() -> None:
             )
 
 
-async def test_oauth_validates_bearer_token_during_startup() -> None:
+@pytest.mark.parametrize(
+    ("identity", "skip_usermapping", "expected"),
+    [
+        ("alice", False, True),
+        ("different-role", False, False),
+        (None, False, False),
+        ("different-role", True, True),
+    ],
+)
+async def test_oauth_validates_bearer_token_during_startup(
+    identity: str | None, skip_usermapping: bool, expected: bool
+) -> None:
     class Validator(auth.OAuthValidator):
         async def validate(
             self, token: str, username: str, issuer: str, required_scopes: str
@@ -191,12 +202,22 @@ async def test_oauth_validates_bearer_token_during_startup() -> None:
                 "https://issuer.invalid",
                 "openid",
             )
-            return auth.OAuthValidation(True, username, {"realm": "test"})
+            return auth.OAuthValidation(True, identity, {"realm": "test"})
 
-    oauth = auth.OAuthConfig("https://issuer.invalid", "openid", Validator())
-    async with _running_server(_DummyHandler(), auth_source=oauth, auth_method="oauth") as port:
+    oauth = auth.OAuthConfig("https://issuer.invalid", "openid", Validator(), skip_usermapping)
+    fixtures = Path(__file__).resolve().parent / "fixtures"
+    cert = str(fixtures / "oauth-server.crt")
+    tls = server.TLSConfig(cert, str(fixtures / "server.key"), require=False)
+    context = ssl.create_default_context(cafile=cert)
+    async with _running_server(
+        _DummyHandler(), auth_source=oauth, auth_method="oauth", tls=tls
+    ) as port:
         reader, writer = await asyncio.open_connection("127.0.0.1", port)
         try:
+            writer.write(messages.SslRequest().encode())
+            await writer.drain()
+            assert await asyncio.wait_for(reader.readexactly(1), timeout=2.0) == b"S"
+            await writer.start_tls(context, server_hostname="localhost")
             writer.write(messages.Startup(parameters={"user": "alice"}).encode())
             await writer.drain()
             header = await asyncio.wait_for(reader.readexactly(5), timeout=2.0)
@@ -210,7 +231,119 @@ async def test_oauth_validates_bearer_token_during_startup() -> None:
                 ).encode()
             )
             await writer.drain()
-            assert b"Z\x00\x00\x00\x05I" in await _await_with_data(reader)
+            result = await _await_with_data(reader)
+            if expected:
+                assert result.startswith(b"R\x00\x00\x00\x08\x00\x00\x00\x00")
+            else:
+                assert result.startswith(b"E")
+                assert b"OAuth bearer authentication failed" in result
+        finally:
+            writer.close()
+            await writer.wait_closed()
+
+
+async def test_oauth_requires_tls_for_every_connection() -> None:
+    class Validator(auth.OAuthValidator):
+        async def validate(
+            self, token: str, username: str, issuer: str, required_scopes: str
+        ) -> auth.OAuthValidation:
+            raise AssertionError("plaintext OAuth invoked the validator")
+
+    oauth = auth.OAuthConfig("https://issuer.invalid", "openid", Validator())
+    with pytest.raises(ValueError, match="OAuth authentication requires TLS"):
+        await server.serve(_DummyHandler(), "127.0.0.1:1", auth=oauth, auth_method="oauth")
+
+    fixtures = Path(__file__).resolve().parent / "fixtures"
+    tls = server.TLSConfig(
+        str(fixtures / "oauth-server.crt"), str(fixtures / "server.key"), require=False
+    )
+    async with _running_server(
+        _DummyHandler(), auth_source=oauth, auth_method="oauth", tls=tls
+    ) as port:
+        reader, writer = await asyncio.open_connection("127.0.0.1", port)
+        try:
+            writer.write(messages.Startup(parameters={"user": "alice"}).encode())
+            await writer.drain()
+            reply = await _await_with_data(reader)
+            assert reply.startswith(b"E")
+            assert b"TLS is required" in reply
+            assert b"OAUTHBEARER" not in reply
+        finally:
+            writer.close()
+            await writer.wait_closed()
+
+
+@pytest.mark.parametrize("failure", ["signature", "await", "result"])
+async def test_oauth_callback_failures_redact_tokens(failure: str) -> None:
+    class InvalidSignature:
+        async def validate(self) -> None:
+            pass
+
+    class Raises:
+        async def validate(self, token: str, user: str, issuer: str, scopes: str) -> None:
+            raise ValueError(token)
+
+    class InvalidResult:
+        async def validate(self, token: str, user: str, issuer: str, scopes: str) -> None:
+            return None
+
+    invalid = {"signature": InvalidSignature(), "await": Raises(), "result": InvalidResult()}
+    oauth = auth.OAuthConfig(
+        "https://issuer.invalid", "openid", cast(auth.OAuthValidator, invalid[failure])
+    )
+    fixtures = Path(__file__).resolve().parent / "fixtures"
+    cert = str(fixtures / "oauth-server.crt")
+    tls = server.TLSConfig(cert, str(fixtures / "server.key"))
+    context = ssl.create_default_context(cafile=cert)
+
+    async with _running_server(
+        _DummyHandler(), auth_source=oauth, auth_method="oauth", tls=tls
+    ) as port:
+        reader, writer = await asyncio.open_connection("127.0.0.1", port)
+        try:
+            writer.write(messages.SslRequest().encode())
+            await writer.drain()
+            assert await asyncio.wait_for(reader.readexactly(1), timeout=2) == b"S"
+            await writer.start_tls(context, server_hostname="localhost")
+            writer.write(messages.Startup(parameters={"user": "alice"}).encode())
+            await writer.drain()
+            header = await asyncio.wait_for(reader.readexactly(5), timeout=2)
+            await asyncio.wait_for(
+                reader.readexactly(int.from_bytes(header[1:], "big") - 4), timeout=2
+            )
+            writer.write(
+                messages.SASLInitialResponse(
+                    "OAUTHBEARER", b"n,,\x01auth=Bearer dummy-invalid-token\x01\x01"
+                ).encode()
+            )
+            await writer.drain()
+            error = await _await_with_data(reader)
+            assert error.startswith(b"E")
+            assert b"OAuth token validation failed" in error
+            assert b"dummy-invalid-token" not in error
+        finally:
+            writer.close()
+            await writer.wait_closed()
+
+
+async def test_unexpected_query_during_authentication_is_rejected() -> None:
+    class Source(auth.AuthSource):
+        async def get_password(self, login: auth.LoginInfo) -> auth.Password:
+            return auth.Password(b"test")
+
+    async with _running_server(_DummyHandler(), auth_source=Source()) as port:
+        reader, writer = await asyncio.open_connection("127.0.0.1", port)
+        try:
+            writer.write(messages.Startup(parameters={"user": "alice"}).encode())
+            await writer.drain()
+            assert await asyncio.wait_for(reader.readexactly(9), timeout=2) == (
+                b"R\x00\x00\x00\x08\x00\x00\x00\x03"
+            )
+            writer.write(messages.Query("SELECT 1").encode())
+            await writer.drain()
+            error = await _await_with_data(reader)
+            assert error.startswith(b"E")
+            assert b"08P01" in error
         finally:
             writer.close()
             await writer.wait_closed()

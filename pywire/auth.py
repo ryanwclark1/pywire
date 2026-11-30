@@ -97,7 +97,11 @@ class OAuthValidator(abc.ABC):
 
 @dataclass(frozen=True)
 class OAuthConfig:
-    """Configure the upstream SASL OAUTHBEARER mechanism."""
+    """Configure SASL OAUTHBEARER over TLS.
+
+    By default, the validator's identity must match the requested role.
+    Set `skip_usermapping` only when the validator authorizes that role itself.
+    """
 
     issuer: str
     scope: str
