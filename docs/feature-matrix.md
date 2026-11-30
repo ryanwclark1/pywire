@@ -1,6 +1,7 @@
 # pgwire and pywire feature matrix
 
-Reviewed for **pywire 0.42.0** and **[pgwire 0.42.3](https://github.com/sunng87/pgwire/tree/v0.42.3)**.
+This matrix describes the current **pywire 0.42** source, built against
+**[pgwire 0.42.3](https://github.com/sunng87/pgwire/tree/v0.42.3)**.
 
 pgwire is the Rust implementation. pywire builds it with `server-api-ring` and also enables
 `client-api-ring` on Unix. The pgwire column includes APIs that require other
@@ -18,7 +19,7 @@ one another.
 | Encode values and rows | `ToSql`, `ToSqlText`, and `DataRowEncoder` | [`encode_value` and `encode_row`](guides/types-and-formats.md#encode-rows-and-parameters) encode common Python scalars. |
 | COPY FROM STDIN and TO STDOUT | `CopyHandler` and COPY responses | [`Response.copy_in` and `Response.copy_out`](guides/copy.md) |
 | Encode COPY data | `CopyEncoder` supports text, CSV, and binary | [`CopyRowEncoder`](guides/copy.md#formats) supports those formats with PostgreSQL's default settings. |
-| COPY BOTH API | `Response::CopyBoth` and Rust handler hooks | No `CopyBoth` response |
+| Live COPY BOTH | `Response::CopyBoth` is present in 0.42.3. Its socket loop can wait for output before reading client data. | [Message codecs](guides/messages.md) are available. Live duplex support awaits an upstream release that handles concurrent input and output. |
 | Custom PostgreSQL errors | `PgWireError::UserError` and `ErrorInfo` | [`UserError(ErrorInfo(...))`](guides/errors.md) carries a SQLSTATE and error fields |
 | SQL execution and storage | Supplied by the application | Supplied by the application |
 
@@ -42,3 +43,11 @@ one another.
 | Client connections | Optional Tokio client API | [`pywire.client`](guides/client.md) supports verified TLS, simple and extended queries, cancellation and typed wire messages on Linux and macOS. |
 
 For examples of where the server API fits, see [When to use pywire](concepts.md#when-to-use-pywire).
+
+## Update the matrix for a new version
+
+When updating pgwire, take the exact version from `Cargo.lock` and link to
+that upstream tag. Review new or changed public APIs against pywire's
+bindings and integration tests. Record platform and configuration limits
+alongside each capability. Update the Python series when bumping
+`pyproject.toml`. See the [upstream release policy](versioning.md#response-to-upstream-releases).
