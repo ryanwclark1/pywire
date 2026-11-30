@@ -54,7 +54,7 @@ use pgwire::api::{
     ClientInfo, ClientPortalStore, ConnectionManager, PgWireConnectionState, DEFAULT_NAME,
 };
 use pgwire::error::{ErrorInfo, PgWireError, PgWireResult};
-use pgwire::messages::response::TransactionStatus;
+use pgwire::messages::response::{ErrorResponse, TransactionStatus};
 use pgwire::messages::simplequery::Query;
 use pgwire::messages::{Message, PgWireBackendMessage, PgWireFrontendMessage};
 use pgwire::tokio::server::{
@@ -80,7 +80,7 @@ use tokio_util::codec::Framed;
 
 use crate::auth::{PyAuthSource, PyLoginInfo};
 use crate::copy::PyCopyHandler;
-use crate::errors::py_err_to_pywire;
+use crate::errors::{py_err_to_pywire, PyErrorInfo};
 use crate::extended::{PyExtendedHandler, PyStatement, PythonPortals};
 use crate::messages_ext::{PyNoticeResponse, PyNotificationResponse, PyParameterStatus};
 use crate::query::PyQueryHandler;
@@ -296,6 +296,46 @@ impl ServerParameterProvider for StartupParameters {
     }
 }
 
+#[derive(Clone)]
+pub(crate) struct StartupCallbacks {
+    on_startup: Option<Arc<Py<PyAny>>>,
+    session_factory: Option<Arc<Py<PyAny>>>,
+}
+
+impl StartupCallbacks {
+    pub(crate) async fn open<C: ClientInfo + Sync>(
+        &self,
+        client: &C,
+        resources: &Arc<PythonPortals>,
+    ) -> PgWireResult<()> {
+        if let Some(hook) = &self.on_startup {
+            let login = PyLoginInfo::from_pg(&LoginInfo::from_client_info(client));
+            let result = call_hook(hook, (login,))
+                .await
+                .map_err(|error| Python::attach(|py| py_err_to_pywire(py, error)))?;
+            if !Python::attach(|py| result.is_none(py)) {
+                return Err(PgWireError::UserError(Box::new(ErrorInfo::new(
+                    "FATAL".into(),
+                    "28000".into(),
+                    "on_startup must return None".into(),
+                ))));
+            }
+        }
+        if let Some(factory) = &self.session_factory {
+            initialize_python_session(client, factory, resources).await?;
+        }
+        Ok(())
+    }
+}
+
+async fn call_hook(
+    hook: &Py<PyAny>,
+    args: impl for<'py> pyo3::call::PyCallArgs<'py> + Send,
+) -> PyResult<Py<PyAny>> {
+    let future = Python::attach(|py| pyo3_tokio::into_future(hook.bind(py).call1(args)?))?;
+    future.await
+}
+
 /// Top-level startup handler held inside `PyServerHandlers`. We can't
 /// `dyn StartupHandler` because the trait's `on_startup` is generic
 /// over the connection type, so instead we hand-roll the runtime
@@ -303,7 +343,7 @@ impl ServerParameterProvider for StartupParameters {
 struct PyStartupHandler {
     inner: PyStartupInner,
     require_tls: bool,
-    session_factory: Option<Arc<Py<PyAny>>>,
+    callbacks: StartupCallbacks,
     resources: Arc<PythonPortals>,
 }
 
@@ -393,9 +433,7 @@ impl PyStartupHandler {
                     }
                 };
                 if let AuthOutcome::Authenticated { final_message, .. } = outcome {
-                    if let Some(factory) = &self.session_factory {
-                        initialize_python_session(client, factory, &self.resources).await?;
-                    }
+                    self.callbacks.open(client, &self.resources).await?;
                     driver
                         .complete_authentication(client, final_message)
                         .await?;
@@ -417,7 +455,7 @@ impl PyStartupHandler {
 }
 
 /// Complete per-connection Python authorization before publishing startup success.
-pub(crate) async fn initialize_python_session<C: ClientInfo + Sync>(
+async fn initialize_python_session<C: ClientInfo + Sync>(
     client: &C,
     factory: &Arc<Py<PyAny>>,
     resources: &Arc<PythonPortals>,
@@ -455,7 +493,36 @@ struct PyServerHandlers {
     startup: Arc<PyStartupHandler>,
     extended_query: Arc<PyExtendedHandler>,
     cancel: Arc<DefaultCancelHandler>,
+    manager: Arc<ConnectionManager>,
+    on_cancel: Option<Arc<Py<PyAny>>>,
+    on_error: Option<Arc<Py<PyAny>>>,
     copy: Arc<PyCopyHandler>,
+}
+
+async fn apply_error_hook<C: ClientInfo>(
+    hook: &Py<PyAny>,
+    client: &C,
+    error: PgWireError,
+) -> PgWireError {
+    let login = PyLoginInfo::from_pg(&LoginInfo::from_client_info(client));
+    let mut snapshot = PyErrorInfo::from(ErrorInfo::from(error));
+    let outcome = call_hook(hook, (login, snapshot.clone()))
+        .await
+        .and_then(|result| Python::attach(|py| result.extract::<Option<String>>(py)));
+    match outcome {
+        Ok(Some(text)) if !text.contains('\0') => {
+            // PostgreSQL length fields are signed 32-bit. Include the other
+            // fields and terminators when checking a replacement message.
+            let overhead = ErrorResponse::from(ErrorInfo::from(snapshot.clone())).message_length()
+                - snapshot.message.len();
+            if text.len() <= ErrorResponse::max_message_length().saturating_sub(overhead) {
+                snapshot.message = text;
+            }
+        }
+        Ok(_) => {}
+        Err(e) => Python::attach(|py| e.write_unraisable(py, Some(hook.bind(py)))),
+    }
+    PgWireError::UserError(Box::new(ErrorInfo::from(snapshot)))
 }
 
 async fn serve_connection(
@@ -514,6 +581,23 @@ async fn serve_connection(
             PgWireConnectionState::CopyInProgress(is_extended) => is_extended,
             _ => message.is_extended_query(),
         };
+        if let (Some(hook), PgWireFrontendMessage::CancelRequest(request)) =
+            (&handlers.on_cancel, &message)
+        {
+            // Perform the exact default routing before the observer. Close the
+            // dedicated cancel socket before running any Python user code.
+            let matched = handlers
+                .manager
+                .cancel(request.pid, &request.secret_key)
+                .await;
+            socket.close().await?;
+            if matched {
+                if let Err(e) = call_hook(hook, (request.pid,)).await {
+                    Python::attach(|py| e.write_unraisable(py, Some(hook.bind(py))));
+                }
+            }
+            break;
+        }
         let is_cancel = matches!(message, PgWireFrontendMessage::CancelRequest(_));
         if let Err(error) = process_message(
             message,
@@ -526,7 +610,13 @@ async fn serve_connection(
         )
         .await
         {
-            if starting || error.is_fatal() {
+            let fatal = starting || error.is_fatal();
+            let error = if let Some(hook) = &handlers.on_error {
+                apply_error_hook(hook, &socket, error).await
+            } else {
+                error
+            };
+            if fatal {
                 let info = ErrorInfo::from(error);
                 socket
                     .send(PgWireBackendMessage::ErrorResponse(info.into()))
@@ -563,7 +653,9 @@ struct HandlerConfig {
     require_tls: bool,
     scram_iterations: usize,
     tls_certificate_pem: Option<Arc<Vec<u8>>>,
-    session_factory: Option<Arc<Py<PyAny>>>,
+    callbacks: StartupCallbacks,
+    on_cancel: Option<Arc<Py<PyAny>>>,
+    on_error: Option<Arc<Py<PyAny>>>,
     scram_verifier: Option<Arc<ScramVerifierConfig>>,
     parameters: StartupParameters,
 }
@@ -620,7 +712,7 @@ impl HandlerConfig {
                     config.clone(),
                     self.manager.clone(),
                     self.parameters.clone(),
-                    self.session_factory.clone(),
+                    self.callbacks.clone(),
                     resources.clone(),
                 )))
             }
@@ -630,11 +722,14 @@ impl HandlerConfig {
             startup: Arc::new(PyStartupHandler {
                 inner: startup,
                 require_tls: self.require_tls,
-                session_factory: self.session_factory.clone(),
+                callbacks: self.callbacks.clone(),
                 resources,
             }),
             extended_query: self.extended_query.clone(),
             cancel: Arc::new(DefaultCancelHandler::new(self.manager.clone())),
+            manager: self.manager.clone(),
+            on_cancel: self.on_cancel.clone(),
+            on_error: self.on_error.clone(),
             copy: Arc::new(PyCopyHandler),
         })
     }
@@ -803,7 +898,7 @@ impl ServerListener {
 /// cancel via `asyncio.Task.cancel` to stop.
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
-#[pyo3(signature = (simple_query, addr, *, auth = None, extended = None, session_factory = None, auth_method = "cleartext", tls_cert = None, tls_key = None, require_tls = false, tls_client_ca = None, scram_iterations = 4096, server_parameters = None, _shutdown = None, _unix_path = None))]
+#[pyo3(signature = (simple_query, addr, *, auth = None, extended = None, session_factory = None, auth_method = "cleartext", tls_cert = None, tls_key = None, require_tls = false, tls_client_ca = None, scram_iterations = 4096, server_parameters = None, on_startup = None, on_cancel = None, on_error = None, _shutdown = None, _unix_path = None))]
 fn serve<'py>(
     py: Python<'py>,
     simple_query: Bound<'py, PyAny>,
@@ -818,6 +913,9 @@ fn serve<'py>(
     tls_client_ca: Option<String>,
     scram_iterations: usize,
     server_parameters: Option<HashMap<String, String>>,
+    on_startup: Option<Py<PyAny>>,
+    on_cancel: Option<Py<PyAny>>,
+    on_error: Option<Py<PyAny>>,
     _shutdown: Option<Py<PyAny>>,
     _unix_path: Option<PathBuf>,
 ) -> PyResult<Bound<'py, PyAny>> {
@@ -965,7 +1063,12 @@ fn serve<'py>(
         require_tls,
         scram_iterations,
         tls_certificate_pem,
-        session_factory: session_factory.map(|value| Arc::new(value.unbind())),
+        callbacks: StartupCallbacks {
+            session_factory: session_factory.map(|value| Arc::new(value.unbind())),
+            on_startup: on_startup.map(Arc::new),
+        },
+        on_cancel: on_cancel.map(Arc::new),
+        on_error: on_error.map(Arc::new),
         scram_verifier,
         parameters: StartupParameters(Arc::new(parameters)),
     });

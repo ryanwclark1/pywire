@@ -36,7 +36,15 @@ from collections.abc import Mapping
 from pywire import server
 from pywire.auth import AuthSource, OAuthConfig, ScramVerifierSource
 from pywire.query import ExtendedQueryHandler, SimpleQueryHandler
-from pywire.server import AuthMethod, SessionFactory, TLSConfig, UnixSocket
+from pywire.server import (
+    AuthMethod,
+    CancelHook,
+    ErrorHook,
+    SessionFactory,
+    StartupHook,
+    TLSConfig,
+    UnixSocket,
+)
 from pywire.session import Session
 
 
@@ -51,6 +59,9 @@ def serve_forever(
     tls: TLSConfig | None = None,
     scram_iterations: int = 4096,
     server_parameters: Mapping[str, str] | None = None,
+    on_startup: StartupHook | None = None,
+    on_cancel: CancelHook | None = None,
+    on_error: ErrorHook | None = None,
 ) -> None:
     """Run `pywire.server.serve` to completion in a fresh asyncio loop.
 
@@ -71,6 +82,9 @@ def serve_forever(
                 tls=tls,
                 scram_iterations=scram_iterations,
                 server_parameters=server_parameters,
+                on_startup=on_startup,
+                on_cancel=on_cancel,
+                on_error=on_error,
             )
         )
 
