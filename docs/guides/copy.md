@@ -107,6 +107,29 @@ rows are lines in PostgreSQL's text or CSV COPY format. For
     report it as a protocol error rather than the original SQLSTATE.
     Validate the export before you return `copy_out` where you can.
 
+## How COPY BOTH works
+
+PostgreSQL uses COPY BOTH for replication. After sending
+`CopyBothResponse`, the server and client can each send `CopyData`.
+Sending `CopyDone` ends that sender's stream. The peer can keep sending
+until it finishes its own stream. An error aborts both directions.
+[PostgreSQL protocol flow](https://www.postgresql.org/docs/18/protocol-flow.html#PROTOCOL-COPY)
+
+```mermaid
+flowchart TD
+    accTitle: COPY BOTH message flow
+    accDescr: The client and server can send data concurrently. After either sends CopyDone the other side can continue until it also sends CopyDone.
+    duplex["CopyBothResponse<br/>Client and server can send CopyData"]
+    duplex -->|"Client sends CopyDone"| out["Only the server can send CopyData"]
+    duplex -->|"Server sends CopyDone"| in["Only the client can send CopyData"]
+    out -->|"Server sends CopyDone"| done["Return to command processing"]
+    in -->|"Client sends CopyDone"| done
+```
+
+`pywire.messages` can encode and decode `CopyBothResponse` and the data
+frames. Live COPY BOTH in the server awaits a pgwire release that reads
+and writes concurrently. See the [feature matrix](../feature-matrix.md).
+
 ## Runnable example
 
 ```python

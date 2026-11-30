@@ -19,7 +19,7 @@ one another.
 | Encode values and rows | `ToSql`, `ToSqlText`, and `DataRowEncoder` | [`encode_value` and `encode_row`](guides/types-and-formats.md#encode-rows-and-parameters) encode common Python scalars. |
 | COPY FROM STDIN and TO STDOUT | `CopyHandler` and COPY responses | [`Response.copy_in` and `Response.copy_out`](guides/copy.md) |
 | Encode COPY data | `CopyEncoder` supports text, CSV, and binary | [`CopyRowEncoder`](guides/copy.md#formats) supports those formats with PostgreSQL's default settings. |
-| Live COPY BOTH | `Response::CopyBoth` is present in 0.42.3. Its socket loop can wait for output before reading client data. | [Message codecs](guides/messages.md) are available. Live duplex support awaits an upstream release that handles concurrent input and output. |
+| Live COPY BOTH | `Response::CopyBoth` is present in 0.42.3. Its socket loop can wait for output before reading client data. | [Message codecs](guides/messages.md) are available. [Live duplex support](guides/copy.md#how-copy-both-works) awaits an upstream release that handles concurrent input and output. |
 | Custom PostgreSQL errors | `PgWireError::UserError` and `ErrorInfo` | [`UserError(ErrorInfo(...))`](guides/errors.md) carries a SQLSTATE and error fields |
 | SQL execution and storage | Supplied by the application | Supplied by the application |
 
@@ -29,6 +29,7 @@ one another.
 | --- | --- | --- |
 | Accept connections | Tokio TCP and Unix socket processing | [`serve`](api/server.md) and [`serve_forever`](api/sync.md) accept TCP addresses and [`UnixSocket`](guides/lifecycle.md#unix-domain-sockets). |
 | Per-connection state | Session extensions, statement stores, and portals | [`SessionFactory[S]`](guides/sessions.md) creates a Python session per connection |
+| Prepared statement and portal storage | Replaceable Rust `PortalStore` on a custom client implementation | [Python lifecycle callbacks](guides/extended-query.md) manage application state. The backing protocol store is built in. |
 | Authentication | Built-in trust, cleartext, MD5, SCRAM-SHA-256, and SASL OAuth handlers | [Trust, cleartext, explicit legacy MD5, SCRAM-SHA-256, stored SCRAM verifiers, and OAuth with a Python validator](guides/authentication.md). |
 | Startup parameters | `ServerParameterProvider` | [`server_parameters`](guides/authentication.md#startup-parameters) overrides values advertised at login. |
 | TLS and client certificates | TLS with a caller-supplied rustls acceptor | [`TLSConfig`](guides/tls.md) supports required TLS and mutual TLS with a PEM client CA bundle |
