@@ -34,6 +34,8 @@ async with await connect(dsn) as conn:
 
 `describe` and `close_target` accept either `"statement"` or `"portal"`. Bind leaves the extended-query cycle open. To fetch a batch, pass a positive `max_rows` to `execute` and execute the same portal again while `result.suspended` is true. A completed execution synchronizes the connection. PostgreSQL can then discard portals created outside an explicit transaction. Serialize the entire prepare/bind/execute sequence in application code when sharing one connection across tasks.
 
+An empty prepared statement completes with `tag=None`, an empty list of rows, and `suspended=False`.
+
 ## Startup, TLS and errors
 
 `conn.protocol_version` reports the negotiated wire version. `conn.server_parameters` returns a snapshot of the parameters reported during startup and subsequent exchanges. `conn.transaction_status` is the status in the last consumed `ReadyForQuery`.
@@ -48,4 +50,15 @@ Call `await conn.cancel()` from a second task to interrupt a PostgreSQL query. I
 
 For direct protocol control, send an owned frontend message with `await conn.send(message)` and receive each typed backend message with `await conn.receive()`. Complete the entire wire exchange, including any required `Sync` and the corresponding `ReadyForQuery`, before resuming high-level operations. This interface supports protocols such as COPY where the caller supplies or consumes data frames.
 
-The pgwire 0.42.3 high-level query handlers recognize synchronous query responses. Use the raw interface on a dedicated connection for asynchronous `NotificationResponse` messages such as those delivered after `LISTEN`. Use `simple_query` for an empty SQL statement. The upstream extended `execute` handler treats `EmptyQueryResponse` as an unexpected message and the binding closes that connection. Start `COPY FROM STDIN` with the raw interface so your code can send the data and finish the transfer when it receives `CopyInResponse`.
+Start `COPY FROM STDIN` with the raw interface so your code can send the data and finish the transfer when it receives `CopyInResponse`.
+
+## Notifications
+
+High-level query operations buffer `NotificationResponse` messages while
+reading replies. Call `notifications, dropped = conn.drain_notifications()`
+to take the buffered messages in arrival order and reset the dropped count.
+The buffer keeps the latest 256 notifications. If more arrive, the count
+reports how many older notifications were discarded since the previous drain.
+The raw `receive()` method returns the next frame directly, including
+notifications. Use it on a dedicated connection to wait for notifications
+while idle.

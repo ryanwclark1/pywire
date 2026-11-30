@@ -161,6 +161,10 @@ class Connection:
         """Receive one owned backend message on the query socket."""
         return await self._transport.receive()
 
+    def drain_notifications(self) -> tuple[list[messages.NotificationResponse], int]:
+        """Return buffered query notifications and the count dropped since the previous drain."""
+        return self._transport.drain_notifications()
+
     async def close(self) -> None:
         """Terminate and close this connection. May be called more than once."""
         await self._transport.close()
