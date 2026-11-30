@@ -513,14 +513,16 @@ async fn apply_error_hook<C: ClientInfo>(
         .await
         .and_then(|result| Python::attach(|py| result.extract::<Option<String>>(py)));
     match outcome {
-        Ok(Some(text)) if !text.contains('\0') => {
-            // PostgreSQL length fields are signed 32-bit. Include the other
-            // fields and terminators when checking a replacement message.
-            let overhead = ErrorResponse::from(ErrorInfo::from(snapshot.clone())).message_length()
-                - snapshot.message.len();
-            if text.len() <= ErrorResponse::max_message_length().saturating_sub(overhead) {
-                snapshot.message = text;
-            }
+        Ok(Some(text))
+            if !text.contains('\0') && {
+                // Keep the other fields and terminators within the wire limit.
+                let overhead = ErrorResponse::from(ErrorInfo::from(snapshot.clone()))
+                    .message_length()
+                    - snapshot.message.len();
+                text.len() <= ErrorResponse::max_message_length().saturating_sub(overhead)
+            } =>
+        {
+            snapshot.message = text;
         }
         Ok(_) => {}
         Err(e) => Python::attach(|py| e.write_unraisable(py, Some(hook.bind(py)))),
