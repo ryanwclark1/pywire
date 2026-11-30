@@ -42,6 +42,7 @@ from __future__ import annotations
 
 from typing import Protocol, TypeAlias, runtime_checkable
 
+from pywire._pywire import SessionConnection
 from pywire.query import (
     DescribePortalResponse,
     DescribeStatementResponse,
@@ -121,4 +122,10 @@ class ClosableSession(Protocol):
 Session: TypeAlias = SimpleQuerySession | ExtendedQuerySession
 """Anything `SessionFactory.open` may return."""
 
-__all__ = ["ClosableSession", "ExtendedQuerySession", "Session", "SimpleQuerySession"]
+__all__ = [
+    "ClosableSession",
+    "ExtendedQuerySession",
+    "Session",
+    "SessionConnection",
+    "SimpleQuerySession",
+]

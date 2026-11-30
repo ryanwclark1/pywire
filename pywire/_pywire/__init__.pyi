@@ -23,6 +23,7 @@ if sys.platform != "win32":
     from pywire._pywire import client as client
 
 __all__ = [
+    "SessionConnection",
     "supported_protocol_range",
     "errors",
     "messages",
@@ -41,6 +42,16 @@ if sys.platform != "win32":
 
 def supported_protocol_range() -> tuple[int, int]:
     """Return the (earliest, latest) PostgreSQL protocol versions supported by pgwire."""
+
+class SessionConnection:
+    """A handle for sending asynchronous messages to one authenticated client."""
+
+    def send(
+        self,
+        message: messages.NoticeResponse | messages.NotificationResponse | messages.ParameterStatus,
+        /,
+    ) -> None:
+        """Queue a message for delivery. Raises BufferError, ConnectionError, or ValueError."""
 
 def serve(
     simple_query: SimpleQueryHandler,
