@@ -4,6 +4,8 @@ import asyncio
 import os
 import subprocess
 import sys
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -278,3 +280,203 @@ async def test_rejects_invalid_dsn_and_unsupported_direct_tls():
         await pywire.client.connect("missingopt=value")
     with pytest.raises(ValueError, match="direct TLS"):
         await pywire.client.connect("host=localhost sslnegotiation=direct sslmode=require")
+
+
+def test_database_error_preserves_diagnostics():
+    info = errors.ErrorInfo("ERROR", "22000", "bad value", hint="try again")
+    exc = pywire.client.DatabaseError(info)
+    assert exc.info is info
+    assert str(exc) == "22000: bad value"
+
+
+Peer = Callable[[bytes, asyncio.StreamReader, asyncio.StreamWriter], Awaitable[None]]
+
+
+@asynccontextmanager
+async def scripted_peer(reply: Peer) -> AsyncIterator[int]:
+    """Handle a complete startup or cancel packet and let each test drive its peer."""
+
+    async def accept(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        try:
+            size = int.from_bytes(await reader.readexactly(4), "big")
+            request = await reader.readexactly(size - 4)
+            await reply(request, reader, writer)
+        finally:
+            writer.close()
+            await writer.wait_closed()
+
+    async with await asyncio.start_server(accept, "127.0.0.1", 0) as listener:
+        yield int(listener.sockets[0].getsockname()[1])
+
+
+@unix
+@pytest.mark.parametrize(
+    ("reply", "error"),
+    [
+        (b"", EOFError),
+        (messages.Authentication("sasl", mechanisms=["EXTERNAL"]).encode(), errors.AuthError),
+        (messages.Query("wrong direction").encode(), errors.InvalidMessageType),
+    ],
+)
+async def test_client_reports_startup_failures(reply: bytes, error: type[BaseException]) -> None:
+    async def startup(_: bytes, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        writer.write(reply)
+        await writer.drain()
+
+    async with scripted_peer(startup) as port:
+        with pytest.raises(error):
+            await pywire.client.connect(dsn(port))
+
+
+@unix
+@pytest.mark.parametrize(
+    "unexpected",
+    [
+        messages.Authentication("ok"),
+        messages.BackendKeyData(123, b"1234"),
+        messages.ReadyForQuery(messages.TransactionStatus.Idle),
+    ],
+)
+async def test_rejects_startup_handshake_on_cancel_socket(
+    unexpected: messages.BackendMessage,
+) -> None:
+    async def reply(req: bytes, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        if req[:4] == bytes.fromhex("04d2162e"):
+            writer.write(unexpected.encode())
+            await writer.drain()
+        else:
+            writer.write(
+                messages.Authentication("ok").encode()
+                + messages.BackendKeyData(123, b"1234").encode()
+                + messages.ReadyForQuery(messages.TransactionStatus.Idle).encode()
+            )
+            await writer.drain()
+            await reader.read()
+
+    async with scripted_peer(reply) as port:
+        async with await pywire.client.connect(dsn(port)) as conn:
+            with pytest.raises(errors.Error, match="(Unexpected remote|unexpected startup)"):
+                await conn.cancel()
+
+
+@unix
+async def test_raw_receive_updates_server_parameters_without_discarding_the_message():
+    async def reply(_: bytes, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        writer.write(
+            messages.Authentication("ok").encode()
+            + messages.ReadyForQuery(messages.TransactionStatus.Idle).encode()
+            + messages.ParameterStatus("application_name", "changed").encode()
+        )
+        await writer.drain()
+        await reader.read()
+
+    async with scripted_peer(reply) as port:
+        async with await pywire.client.connect(dsn(port)) as conn:
+            assert await conn.receive() == messages.ParameterStatus("application_name", "changed")
+            assert conn.server_parameters["application_name"] == "changed"
+
+
+@unix
+async def test_empty_and_command_only_results():
+    class Batch(query.SimpleQueryHandler):
+        async def do_query(self, sql: str) -> list[query.Response]:
+            return [query.Response.empty(), query.Response.execution("CHECKPOINT")]
+
+    async with _running_server(Batch()) as port:
+        async with await pywire.client.connect(dsn(port)) as conn:
+            empty, command = await conn.simple_query("batch")
+            assert empty.tag is None and empty.rows == []
+            assert command.tag == "CHECKPOINT" and command.fields == []
+
+
+@unix
+@pytest.mark.parametrize("operation", ["simple", "prepare", "bind"])
+@pytest.mark.parametrize("severity", ["ERROR", "FATAL", "PANIC"])
+async def test_database_error_followed_by_disconnect_invalidates_connection(
+    operation: str, severity: str
+) -> None:
+    async def reply(_: bytes, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        writer.write(
+            messages.Authentication("ok").encode()
+            + messages.ReadyForQuery(messages.TransactionStatus.Idle).encode()
+        )
+        await writer.drain()
+        await reader.read(4096)
+        writer.write(
+            messages.ErrorResponse(
+                [(ord("S"), severity), (ord("C"), "08006"), (ord("M"), "backend stopping")]
+            ).encode()
+        )
+        await writer.drain()
+        if severity in {"FATAL", "PANIC"}:
+            # A fatal response invalidates the connection immediately, even if the
+            # peer hasn't closed its socket yet.
+            await reader.read()
+
+    async with scripted_peer(reply) as port:
+        async with await pywire.client.connect(dsn(port)) as conn:
+            with pytest.raises(pywire.client.DatabaseError) as exc:
+                async with asyncio.timeout(1):
+                    if operation == "simple":
+                        await conn.simple_query("query")
+                    elif operation == "prepare":
+                        await conn.prepare("query")
+                    else:
+                        await conn.bind()
+            assert exc.value.info.code == "08006"
+            assert exc.value.info.severity == severity
+            with pytest.raises(ConnectionError):
+                await conn.simple_query("next")
+
+
+@unix
+@pytest.mark.parametrize("outcome", ["disconnect", "notification", "complete", "localized_fatal"])
+async def test_simple_query_reports_transport_and_out_of_band_messages(outcome: str) -> None:
+    ready = messages.ReadyForQuery(messages.TransactionStatus.Idle)
+
+    async def reply(_: bytes, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        writer.write(messages.Authentication("ok").encode() + ready.encode())
+        await writer.drain()
+        await reader.read(4096)
+        if outcome == "disconnect":
+            return
+        if outcome == "notification":
+            writer.write(messages.NotificationResponse(123, "channel", "value").encode())
+        elif outcome == "localized_fatal":
+            writer.write(
+                messages.ErrorResponse(
+                    [
+                        (ord("S"), "fatal traducido"),
+                        (ord("V"), "FATAL"),
+                        (ord("C"), "08006"),
+                        (ord("M"), "disconnected"),
+                    ]
+                ).encode()
+            )
+        else:
+            writer.write(
+                messages.ParameterStatus("application_name", "updated").encode()
+                + messages.NoticeResponse([(ord("M"), "info")]).encode()
+                + messages.CommandComplete("SET").encode()
+                + ready.encode()
+            )
+        await writer.drain()
+        await reader.read()
+
+    async with scripted_peer(reply) as port:
+        async with await pywire.client.connect(dsn(port)) as conn:
+            async with asyncio.timeout(2):
+                if outcome == "disconnect":
+                    with pytest.raises(EOFError):
+                        await conn.simple_query("command")
+                elif outcome == "notification":
+                    with pytest.raises(errors.Error, match="Unexpected remote"):
+                        await conn.simple_query("command")
+                elif outcome == "localized_fatal":
+                    with pytest.raises(pywire.client.DatabaseError):
+                        await conn.simple_query("command")
+                    with pytest.raises(ConnectionError):
+                        await conn.cancel()
+                else:
+                    assert (await conn.simple_query("command"))[0].tag == "SET"
+                    assert conn.server_parameters["application_name"] == "updated"

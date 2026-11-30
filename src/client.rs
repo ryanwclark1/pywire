@@ -1,7 +1,9 @@
 //! Async pgwire client transport and query handlers. Every Python-visible result owns its data.
 
 use std::collections::BTreeMap;
+use std::pin::Pin;
 use std::sync::{Arc, RwLock};
+use std::task::{Context, Poll};
 
 use async_trait::async_trait;
 use bytes::{Buf, Bytes, BytesMut};
@@ -9,22 +11,26 @@ use futures::future::BoxFuture;
 use futures::{Sink, SinkExt, Stream, StreamExt};
 use pgwire::api::client::auth::{DefaultStartupHandler, StartupHandler};
 use pgwire::api::client::query::{
-    DescribeTarget, ExecuteResult, ExtendedQueryHandler, SimpleQueryHandler,
+    DescribeTarget, ExecuteResult, ExtendedQueryClient, ExtendedQueryHandler,
 };
 use pgwire::api::client::{ClientInfo, Config, ServerInformation};
 use pgwire::api::results::{FieldInfo, Tag};
 use pgwire::error::{
-    PgWireClientError as ClientError, PgWireClientResult as ClientResult, PgWireError, PgWireResult,
+    ErrorInfo, PgWireClientError as ClientError, PgWireClientResult as ClientResult, PgWireError,
+    PgWireResult,
 };
 use pgwire::messages::cancel::CancelRequest;
 use pgwire::messages::data::{DataRow, ParameterDescription, RowDescription};
 use pgwire::messages::extendedquery::{Bind, Close, Describe, Execute, Flush, Parse, Sync};
-use pgwire::messages::response::{CommandComplete, EmptyQueryResponse, ReadyForQuery};
+use pgwire::messages::response::{
+    CommandComplete, ErrorResponse, ReadyForQuery, TransactionStatus,
+};
 use pgwire::messages::simplequery::Query;
 use pgwire::messages::startup::{Authentication, BackendKeyData, SecretKey};
 use pgwire::messages::terminate::Terminate;
 use pgwire::messages::{
     DecodeContext, PgWireBackendMessage as Backend, PgWireFrontendMessage as Frontend,
+    ProtocolVersion,
 };
 use pgwire::tokio::client::PgWireClient;
 use pgwire::tokio::tokio_rustls::rustls::{ClientConfig, RootCertStore};
@@ -96,92 +102,6 @@ impl<'py> IntoPyObject<'py> for OwnedBackend {
 
     fn into_pyobject(self, py: Python<'py>) -> PyResult<Self::Output> {
         crate::messages::backend_to_python(py, self.0).map(|msg| msg.into_bound(py))
-    }
-}
-
-#[derive(Default)]
-struct Simple {
-    fields: Vec<PyFieldDescription>,
-    rows: Vec<Row>,
-    results: Vec<ResultSet>,
-}
-
-#[async_trait]
-impl SimpleQueryHandler for Simple {
-    type QueryResponse = ResultSet;
-    async fn simple_query<C>(&mut self, client: &mut C, query: &str) -> ClientResult<()>
-    where
-        C: ClientInfo + Sink<Frontend> + Unpin + Send,
-        ClientError: From<<C as Sink<Frontend>>::Error>,
-    {
-        client
-            .send(Frontend::Query(Query::new(query.to_owned())))
-            .await?;
-        Ok(())
-    }
-
-    async fn on_row_description<C>(
-        &mut self,
-        _client: &mut C,
-        message: RowDescription,
-    ) -> ClientResult<()>
-    where
-        C: ClientInfo + Sink<Frontend> + Unpin + Send,
-        ClientError: From<<C as Sink<Frontend>>::Error>,
-    {
-        self.fields = message.fields.into_iter().map(Into::into).collect();
-        Ok(())
-    }
-
-    async fn on_data_row<C>(&mut self, _client: &mut C, message: DataRow) -> ClientResult<()>
-    where
-        C: ClientInfo + Sink<Frontend> + Unpin + Send,
-        ClientError: From<<C as Sink<Frontend>>::Error>,
-    {
-        self.rows.push(row(message)?);
-        Ok(())
-    }
-
-    async fn on_command_complete<C>(
-        &mut self,
-        _client: &mut C,
-        message: CommandComplete,
-    ) -> ClientResult<()>
-    where
-        C: ClientInfo + Sink<Frontend> + Unpin + Send,
-        ClientError: From<<C as Sink<Frontend>>::Error>,
-    {
-        self.results.push((
-            Some(message.tag),
-            std::mem::take(&mut self.fields),
-            std::mem::take(&mut self.rows),
-        ));
-        Ok(())
-    }
-
-    async fn on_empty_query<C>(
-        &mut self,
-        _client: &mut C,
-        _message: EmptyQueryResponse,
-    ) -> ClientResult<()>
-    where
-        C: ClientInfo + Sink<Frontend> + Unpin + Send,
-        ClientError: From<<C as Sink<Frontend>>::Error>,
-    {
-        self.results.push((None, vec![], vec![]));
-        Ok(())
-    }
-
-    async fn on_ready_for_query<C>(
-        &mut self,
-        _client: &mut C,
-        _message: ReadyForQuery,
-    ) -> ClientResult<Vec<Self::QueryResponse>>
-    where
-        C: ClientInfo + Sink<Frontend> + Unpin + Send,
-        ClientError: From<<C as Sink<Frontend>>::Error>,
-    {
-        Ok(std::mem::take(&mut self.results))
     }
 }
 
@@ -339,15 +259,15 @@ impl StartupHandler for CancelStartup {
     async fn on_ready_for_query<C>(
         &mut self,
         _client: &mut C,
-        msg: ReadyForQuery,
+        _msg: ReadyForQuery,
     ) -> ClientResult<ServerInformation>
     where
         C: ClientInfo + Sink<Frontend> + Unpin + Send,
         ClientError: From<<C as Sink<Frontend>>::Error>,
     {
-        Err(ClientError::UnexpectedMessage(Box::new(
-            Backend::ReadyForQuery(msg),
-        )))
+        // A server that accepts the request as a regular startup completes the
+        // handshake here. The cancel caller rejects that outcome as a protocol error.
+        Ok(ServerInformation::default())
     }
 }
 
@@ -367,7 +287,136 @@ struct Snapshot {
 
 struct Session {
     client: PgWireClient,
+    remote_error: Option<Box<ErrorInfo>>,
+    ready: bool,
     info: Arc<RwLock<Snapshot>>,
+}
+
+// The upstream extended-query helper drains errors internally. Observe the actual
+// messages so EOF or a decoder error during that drain cannot make the socket reusable.
+impl Stream for Session {
+    type Item = PgWireResult<Backend>;
+
+    fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        if self.remote_error.as_deref().is_some_and(fatal) {
+            return Poll::Ready(None);
+        }
+        let next = Pin::new(&mut self.client).poll_next(cx);
+        match &next {
+            Poll::Ready(Some(Ok(Backend::ErrorResponse(error)))) => {
+                self.remote_error = Some(Box::new(ErrorResponse::new(error.fields.clone()).into()));
+                self.ready = false;
+            }
+            Poll::Ready(Some(Ok(Backend::ReadyForQuery(ready)))) => {
+                self.ready = true;
+                self.client.set_transaction_status(ready.status);
+            }
+            Poll::Ready(Some(Ok(Backend::ParameterStatus(param)))) => {
+                self.client
+                    .set_server_parameter(param.name.clone(), param.value.clone());
+            }
+            _ => {}
+        }
+        next
+    }
+}
+
+fn fatal(error: &ErrorInfo) -> bool {
+    error.is_fatal()
+        || matches!(
+            error.severity_nonlocalized.as_deref(),
+            Some("FATAL" | "PANIC")
+        )
+}
+
+impl Sink<Frontend> for Session {
+    type Error = PgWireError;
+    fn poll_ready(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<PgWireResult<()>> {
+        Pin::new(&mut self.client).poll_ready(cx)
+    }
+    fn start_send(mut self: Pin<&mut Self>, message: Frontend) -> PgWireResult<()> {
+        Pin::new(&mut self.client).start_send(message)
+    }
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<PgWireResult<()>> {
+        Pin::new(&mut self.client).poll_flush(cx)
+    }
+    fn poll_close(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<PgWireResult<()>> {
+        Pin::new(&mut self.client).poll_close(cx)
+    }
+}
+
+impl ClientInfo for Session {
+    fn config(&self) -> &Config {
+        self.client.config()
+    }
+    fn server_parameters(&self) -> &BTreeMap<String, String> {
+        self.client.server_parameters()
+    }
+    fn set_server_parameter(&mut self, name: String, value: String) {
+        self.client.set_server_parameter(name, value);
+    }
+    fn process_id(&self) -> i32 {
+        self.client.process_id()
+    }
+    fn secret_key(&self) -> &SecretKey {
+        self.client.secret_key()
+    }
+    fn protocol_version(&self) -> ProtocolVersion {
+        self.client.protocol_version()
+    }
+    fn set_protocol_version(&mut self, version: ProtocolVersion) {
+        self.client.set_protocol_version(version);
+    }
+    fn transaction_status(&self) -> TransactionStatus {
+        self.client.transaction_status()
+    }
+    fn set_transaction_status(&mut self, status: TransactionStatus) {
+        self.client.set_transaction_status(status);
+    }
+}
+
+impl Session {
+    fn extended_query<'a>(
+        &'a mut self,
+        handler: &'a mut Extended,
+    ) -> ExtendedQueryClient<'a, Self, Extended> {
+        ExtendedQueryClient::new(self, handler)
+    }
+
+    async fn simple_query(&mut self, sql: String) -> ClientResult<Vec<ResultSet>> {
+        self.send(Frontend::Query(Query::new(sql))).await?;
+        let mut results = Vec::new();
+        let mut fields = Vec::new();
+        let mut rows = Vec::new();
+        while let Some(message) = self.next().await {
+            match message? {
+                Backend::ReadyForQuery(_) => return Ok(results),
+                Backend::ErrorResponse(error) => {
+                    // Preserve the diagnostic in run(), including when the peer closes
+                    // or the drain fails before ReadyForQuery.
+                    while !self.ready {
+                        if self.next().await.transpose()?.is_none() {
+                            break;
+                        }
+                    }
+                    return Err(ErrorInfo::from(error).into());
+                }
+                Backend::RowDescription(schema) => {
+                    fields = schema.fields.into_iter().map(Into::into).collect();
+                }
+                Backend::DataRow(data) => rows.push(row(data)?),
+                Backend::CommandComplete(command) => results.push((
+                    Some(command.tag),
+                    std::mem::take(&mut fields),
+                    std::mem::take(&mut rows),
+                )),
+                Backend::EmptyQueryResponse(_) => results.push((None, vec![], vec![])),
+                Backend::ParameterStatus(_) | Backend::NoticeResponse(_) => {}
+                other => return Err(ClientError::UnexpectedMessage(Box::new(other))),
+            }
+        }
+        Err(ClientError::UnexpectedEOF)
+    }
 }
 
 impl Drop for Session {
@@ -388,7 +437,7 @@ impl Transport {
     fn run<'py, T, F>(&self, py: Python<'py>, op: F) -> PyResult<Bound<'py, PyAny>>
     where
         T: for<'a> IntoPyObject<'a> + Send + 'static,
-        F: for<'a> FnOnce(&'a mut PgWireClient) -> BoxFuture<'a, ClientResult<T>> + Send + 'static,
+        F: for<'a> FnOnce(&'a mut Session) -> BoxFuture<'a, ClientResult<T>> + Send + 'static,
     {
         let socket = self.socket.clone();
         future_into_py(py, async move {
@@ -398,13 +447,25 @@ impl Transport {
             let mut session = slot
                 .take()
                 .ok_or_else(|| PyConnectionError::new_err("connection is closed"))?;
-            let result = op(&mut session.client).await;
-            if result.is_ok() || matches!(result, Err(ClientError::RemoteError(_))) {
+            session.ready = false;
+            let mut result = op(&mut session).await;
+            let reusable = match session.remote_error.take() {
+                Some(info) => {
+                    // Raw receive delivers the ErrorResponse to the caller, who owns
+                    // the rest of the exchange. High-level operations must finish it.
+                    let reusable = !fatal(&info) && (result.is_ok() || session.ready);
+                    if result.is_err() {
+                        result = Err(ClientError::RemoteError(info));
+                    }
+                    reusable
+                }
+                None => result.is_ok(),
+            };
+            if reusable {
                 {
                     let mut info = session.info.write().unwrap();
-                    info.status = session.client.transaction_status().into();
-                    info.parameters
-                        .clone_from(session.client.server_parameters());
+                    info.status = session.transaction_status().into();
+                    info.parameters.clone_from(session.server_parameters());
                 }
                 *slot = Some(session);
             }
@@ -427,7 +488,7 @@ impl Transport {
 
     fn simple_query<'py>(&self, py: Python<'py>, sql: String) -> PyResult<Bound<'py, PyAny>> {
         self.run(py, move |c| {
-            Box::pin(async move { c.simple_query(Simple::default(), &sql).await })
+            Box::pin(async move { c.simple_query(sql).await })
         })
     }
 
@@ -557,13 +618,6 @@ impl Transport {
         self.run(py, |c| {
             Box::pin(async move {
                 let msg = c.next().await.ok_or(ClientError::UnexpectedEOF)??;
-                match &msg {
-                    Backend::ParameterStatus(s) => {
-                        c.set_server_parameter(s.name.clone(), s.value.clone())
-                    }
-                    Backend::ReadyForQuery(r) => c.set_transaction_status(r.status),
-                    _ => {}
-                }
                 Ok(OwnedBackend(msg))
             })
         })
@@ -597,11 +651,10 @@ impl Transport {
         future_into_py(py, async move {
             if let Some(mut session) = socket.lock().await.take() {
                 session
-                    .client
                     .send(Frontend::Terminate(Terminate::new()))
                     .await
                     .map_err(pywire_to_py_err)?;
-                session.client.close().await.map_err(pywire_to_py_err)?;
+                session.close().await.map_err(pywire_to_py_err)?;
             }
             Ok(())
         })
@@ -665,6 +718,8 @@ fn connect<'py>(py: Python<'py>, dsn: &str, roots: Vec<Vec<u8>>) -> PyResult<Bou
         }));
         let session = Session {
             client,
+            remote_error: None,
+            ready: false,
             info: info.clone(),
         };
         Ok(Transport {
@@ -685,4 +740,67 @@ pub fn register(parent: &Bound<'_, PyModule>) -> PyResult<()> {
         .getattr("modules")?
         .set_item("pywire._pywire.client", module)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_inconsistent_data_row_lengths() {
+        // An incomplete length prefix, a short value and an unexpected trailing
+        // value must never be exposed as a complete Python result tuple.
+        for (count, data) in [(1, &b"\0"[..]), (1, &b"\0\0\0\x02a"[..]), (0, &b"x"[..])] {
+            assert!(row(DataRow::new(BytesMut::from(data), count)).is_err());
+        }
+    }
+    #[tokio::test]
+    async fn query_transport_forwards_startup_and_protocol_information() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let peer = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let n = stream.read_u32().await.unwrap() as usize;
+            let mut startup = vec![0; n - 4];
+            stream.read_exact(&mut startup).await.unwrap();
+            let mut response = BytesMut::new();
+            Backend::Authentication(Authentication::Ok)
+                .encode(&mut response)
+                .unwrap();
+            Backend::BackendKeyData(BackendKeyData::new(704, SecretKey::I32(42)))
+                .encode(&mut response)
+                .unwrap();
+            Backend::ReadyForQuery(ReadyForQuery::new(TransactionStatus::Idle))
+                .encode(&mut response)
+                .unwrap();
+            stream.write_all(&response).await.unwrap();
+        });
+        let config = format!("host=127.0.0.1 port={port} user=tester sslmode=disable")
+            .parse()
+            .unwrap();
+        let client = PgWireClient::connect(Arc::new(config), DefaultStartupHandler::new(), None)
+            .await
+            .unwrap();
+        let mut session = Session {
+            client,
+            remote_error: None,
+            ready: false,
+            info: Arc::new(RwLock::new(Snapshot {
+                status: PyTransactionStatus::Idle,
+                parameters: BTreeMap::new(),
+                cancel: None,
+            })),
+        };
+        assert_eq!(session.config().get_ports(), &[port]);
+        assert_eq!(session.process_id(), 704);
+        assert!(session.secret_key().eq_value(&SecretKey::I32(42)));
+        session.set_protocol_version(ProtocolVersion::PROTOCOL3_0);
+        assert_eq!(session.protocol_version(), ProtocolVersion::PROTOCOL3_0);
+        session.set_server_parameter("timezone".into(), "UTC".into());
+        assert_eq!(session.server_parameters()["timezone"], "UTC");
+        peer.await.unwrap();
+    }
 }
