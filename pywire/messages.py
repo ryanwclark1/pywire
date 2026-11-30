@@ -1,30 +1,9 @@
-"""PostgreSQL wire-protocol message codecs.
+"""Owned PostgreSQL wire messages and incremental, directional message decoders.
 
-pywire mirrors `pgwire::messages` one type to one class. Every message
-class has:
-
-- a constructor taking the message's fields as keyword or positional
-  arguments,
-- a `.encode() -> bytes` method that emits a full wire frame
-  (type tag + length + body, except for `Startup` which has no type tag
-  per the protocol),
-- a `Class.decode(data: bytes) -> Class` classmethod that parses a
-  single full wire frame,
-- structural equality and a `__repr__` that includes every field.
-
-Covered: the simple-query and result messages, the extended-query
-protocol (`Parse`, `Bind`, `Describe`, `Execute`, `Close`, `Sync`, `Flush`
-and their replies), COPY (`CopyData`, `CopyDone`, `CopyFail`,
-`CopyInResponse`, `CopyOutResponse`), startup and authentication
-(`SslRequest`, `Authentication`, `PasswordMessage`, `SASLInitialResponse`,
-`SASLResponse`, `ParameterStatus`, `BackendKeyData`, `CancelRequest`) and
-asynchronous messages (`NoticeResponse`, `NotificationResponse`).
-
-Statement and portal names are `str`, with `""` for the unnamed one.
-
-`TransactionStatus` is exported as the enum used by `ReadyForQuery`.
-`FieldDescription` is the per-column metadata carried inside
-`RowDescription`.
+Use a message's `encode()` and `Class.decode(data)` when its type is known.
+Use `decode_frontend` or `decode_backend` to parse the next typed message from
+a byte stream. Untagged startup packets and single-byte transport replies
+require the appropriate connection phase.
 """
 
 from typing import Literal, TypeAlias
@@ -38,6 +17,7 @@ from pywire._pywire.messages import (
     Close,
     CloseComplete,
     CommandComplete,
+    CopyBothResponse,
     CopyData,
     CopyDone,
     CopyFail,
@@ -50,6 +30,9 @@ from pywire._pywire.messages import (
     Execute,
     FieldDescription,
     Flush,
+    GssEncRequest,
+    GssEncResponse,
+    NegotiateProtocolVersion,
     NoData,
     NoticeResponse,
     NotificationResponse,
@@ -58,6 +41,7 @@ from pywire._pywire.messages import (
     Parse,
     ParseComplete,
     PasswordMessage,
+    PasswordMessageFamily,
     PortalSuspended,
     Query,
     ReadyForQuery,
@@ -65,10 +49,13 @@ from pywire._pywire.messages import (
     SASLInitialResponse,
     SASLResponse,
     SslRequest,
+    SslResponse,
     Startup,
     Sync,
     Terminate,
     TransactionStatus,
+    decode_backend,
+    decode_frontend,
 )
 
 AuthenticationKind: TypeAlias = Literal[
@@ -82,7 +69,66 @@ AuthenticationKind: TypeAlias = Literal[
 ]
 """Values of `Authentication.kind`."""
 
+FrontendMessage: TypeAlias = (
+    Startup
+    | SslRequest
+    | GssEncRequest
+    | CancelRequest
+    | PasswordMessageFamily
+    | Query
+    | Parse
+    | Close
+    | Bind
+    | Describe
+    | Execute
+    | Flush
+    | Sync
+    | Terminate
+    | CopyData
+    | CopyFail
+    | CopyDone
+)
+
+BackendMessage: TypeAlias = (
+    SslResponse
+    | GssEncResponse
+    | Authentication
+    | ParameterStatus
+    | BackendKeyData
+    | NegotiateProtocolVersion
+    | ParseComplete
+    | CloseComplete
+    | BindComplete
+    | PortalSuspended
+    | CommandComplete
+    | EmptyQueryResponse
+    | ReadyForQuery
+    | ErrorResponse
+    | NoticeResponse
+    | NotificationResponse
+    | ParameterDescription
+    | RowDescription
+    | DataRow
+    | NoData
+    | CopyData
+    | CopyFail
+    | CopyDone
+    | CopyInResponse
+    | CopyOutResponse
+    | CopyBothResponse
+)
+
 __all__ = [
+    "FrontendMessage",
+    "BackendMessage",
+    "CopyBothResponse",
+    "GssEncRequest",
+    "GssEncResponse",
+    "NegotiateProtocolVersion",
+    "PasswordMessageFamily",
+    "SslResponse",
+    "decode_backend",
+    "decode_frontend",
     "AuthenticationKind",
     "Authentication",
     "BackendKeyData",

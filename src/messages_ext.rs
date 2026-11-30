@@ -12,11 +12,12 @@
 //!   protocol 3.0's `i32`, up to 256 bytes for protocol 3.2.
 //! - `Authentication` is one class tagged by `kind`.
 
-use bytes::Bytes;
+use bytes::{Bytes, BytesMut};
 use pgwire::messages::cancel::CancelRequest as PgCancelRequest;
 use pgwire::messages::copy::{
-    CopyData as PgCopyData, CopyDone as PgCopyDone, CopyFail as PgCopyFail,
-    CopyInResponse as PgCopyInResponse, CopyOutResponse as PgCopyOutResponse,
+    CopyBothResponse as PgCopyBothResponse, CopyData as PgCopyData, CopyDone as PgCopyDone,
+    CopyFail as PgCopyFail, CopyInResponse as PgCopyInResponse,
+    CopyOutResponse as PgCopyOutResponse,
 };
 use pgwire::messages::data::{NoData as PgNoData, ParameterDescription as PgParameterDescription};
 use pgwire::messages::extendedquery::{
@@ -26,20 +27,22 @@ use pgwire::messages::extendedquery::{
     PortalSuspended as PgPortalSuspended, Sync as PgSync,
 };
 use pgwire::messages::response::{
-    EmptyQueryResponse as PgEmptyQueryResponse, NoticeResponse as PgNoticeResponse,
-    NotificationResponse as PgNotificationResponse,
+    EmptyQueryResponse as PgEmptyQueryResponse, GssEncResponse as PgGssEncResponse,
+    NoticeResponse as PgNoticeResponse, NotificationResponse as PgNotificationResponse,
+    SslResponse as PgSslResponse,
 };
 use pgwire::messages::startup::{
     Authentication as PgAuthentication, BackendKeyData as PgBackendKeyData,
+    GssEncRequest as PgGssEncRequest, NegotiateProtocolVersion as PgNegotiateProtocolVersion,
     ParameterStatus as PgParameterStatus, Password as PgPassword,
-    SASLInitialResponse as PgSASLInitialResponse, SASLResponse as PgSASLResponse, SecretKey,
-    SslRequest as PgSslRequest,
+    PasswordMessageFamily as PgPasswordMessageFamily, SASLInitialResponse as PgSASLInitialResponse,
+    SASLResponse as PgSASLResponse, SecretKey, SslRequest as PgSslRequest,
 };
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyType};
 
-use crate::messages::{decode_from_slice, encode_to_pybytes};
+use crate::messages::{decode_from_slice, encode_to_pybytes, startup_frame};
 
 // ---------- helpers -----------------------------------------------------
 
@@ -82,11 +85,17 @@ fn target_to_str(target: u8) -> String {
 
 /// Messages without a payload: construct, encode, decode, compare.
 macro_rules! unit_message {
-    ($(#[$doc:meta])* $py_name:literal, $rust:ident, $pg:ty) => {
+    ($(#[$doc:meta])* $py_name:literal, $rust:ident, $pg:ty $(, $prepare:ident)?) => {
         $(#[$doc])*
         #[pyclass(name = $py_name, module = "pywire.messages", frozen, eq, hash)]
         #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
         pub struct $rust;
+
+        impl From<$pg> for $rust {
+            fn from(_: $pg) -> Self {
+                Self
+            }
+        }
 
         #[pymethods]
         impl $rust {
@@ -101,8 +110,8 @@ macro_rules! unit_message {
 
             #[classmethod]
             fn decode(_cls: &Bound<'_, PyType>, data: &[u8]) -> PyResult<Self> {
-                let _: $pg = decode_from_slice(data)?;
-                Ok(Self)
+                $(let data = $prepare(data)?;)?
+                decode_from_slice::<$pg>(data).map(Self::from)
             }
 
             fn __repr__(&self) -> String {
@@ -173,6 +182,14 @@ unit_message!(
     PgSslRequest
 );
 
+unit_message!(
+    /// Frontend GSS encryption negotiation request.
+    "GssEncRequest",
+    PyGssEncRequest,
+    PgGssEncRequest,
+    startup_frame
+);
+
 // ---------- extended query ---------------------------------------------
 
 /// Frontend `'P'`: parse `query` into prepared statement `name`.
@@ -185,6 +202,16 @@ pub struct PyParse {
     query: String,
     #[pyo3(get)]
     type_oids: Vec<u32>,
+}
+
+impl From<PgParse> for PyParse {
+    fn from(message: PgParse) -> Self {
+        Self {
+            name: name_from_pg(message.name),
+            query: message.query,
+            type_oids: message.type_oids,
+        }
+    }
 }
 
 #[pymethods]
@@ -210,12 +237,7 @@ impl PyParse {
 
     #[classmethod]
     fn decode(_cls: &Bound<'_, PyType>, data: &[u8]) -> PyResult<Self> {
-        let message: PgParse = decode_from_slice(data)?;
-        Ok(Self {
-            name: name_from_pg(message.name),
-            query: message.query,
-            type_oids: message.type_oids,
-        })
+        decode_from_slice::<PgParse>(data).map(Self::from)
     }
 
     fn __repr__(&self) -> String {
@@ -239,6 +261,22 @@ pub struct PyBind {
     parameters: Vec<Option<Vec<u8>>>,
     #[pyo3(get)]
     result_formats: Vec<i16>,
+}
+
+impl From<PgBind> for PyBind {
+    fn from(message: PgBind) -> Self {
+        Self {
+            portal_name: name_from_pg(message.portal_name),
+            statement_name: name_from_pg(message.statement_name),
+            parameter_formats: message.parameter_format_codes,
+            parameters: message
+                .parameters
+                .into_iter()
+                .map(|value| value.map(|bytes| bytes.to_vec()))
+                .collect(),
+            result_formats: message.result_column_format_codes,
+        }
+    }
 }
 
 #[pymethods]
@@ -289,18 +327,7 @@ impl PyBind {
 
     #[classmethod]
     fn decode(_cls: &Bound<'_, PyType>, data: &[u8]) -> PyResult<Self> {
-        let message: PgBind = decode_from_slice(data)?;
-        Ok(Self {
-            portal_name: name_from_pg(message.portal_name),
-            statement_name: name_from_pg(message.statement_name),
-            parameter_formats: message.parameter_format_codes,
-            parameters: message
-                .parameters
-                .into_iter()
-                .map(|value| value.map(|bytes| bytes.to_vec()))
-                .collect(),
-            result_formats: message.result_column_format_codes,
-        })
+        decode_from_slice::<PgBind>(data).map(Self::from)
     }
 
     fn __repr__(&self) -> String {
@@ -328,6 +355,15 @@ macro_rules! target_message {
             name: String,
         }
 
+        impl From<$pg> for $rust {
+            fn from(message: $pg) -> Self {
+                Self {
+                    target: target_to_str(message.target_type),
+                    name: name_from_pg(message.name),
+                }
+            }
+        }
+
         #[pymethods]
         impl $rust {
             #[new]
@@ -347,11 +383,7 @@ macro_rules! target_message {
 
             #[classmethod]
             fn decode(_cls: &Bound<'_, PyType>, data: &[u8]) -> PyResult<Self> {
-                let message: $pg = decode_from_slice(data)?;
-                Ok(Self {
-                    target: target_to_str(message.target_type),
-                    name: name_from_pg(message.name),
-                })
+                decode_from_slice::<$pg>(data).map(Self::from)
             }
 
             fn __repr__(&self) -> String {
@@ -385,6 +417,15 @@ pub struct PyExecute {
     max_rows: i32,
 }
 
+impl From<PgExecute> for PyExecute {
+    fn from(message: PgExecute) -> Self {
+        Self {
+            name: name_from_pg(message.name),
+            max_rows: message.max_rows,
+        }
+    }
+}
+
 #[pymethods]
 impl PyExecute {
     #[new]
@@ -399,11 +440,7 @@ impl PyExecute {
 
     #[classmethod]
     fn decode(_cls: &Bound<'_, PyType>, data: &[u8]) -> PyResult<Self> {
-        let message: PgExecute = decode_from_slice(data)?;
-        Ok(Self {
-            name: name_from_pg(message.name),
-            max_rows: message.max_rows,
-        })
+        decode_from_slice::<PgExecute>(data).map(Self::from)
     }
 
     fn __repr__(&self) -> String {
@@ -425,6 +462,14 @@ pub struct PyParameterDescription {
     types: Vec<u32>,
 }
 
+impl From<PgParameterDescription> for PyParameterDescription {
+    fn from(message: PgParameterDescription) -> Self {
+        Self {
+            types: message.types,
+        }
+    }
+}
+
 #[pymethods]
 impl PyParameterDescription {
     #[new]
@@ -439,10 +484,7 @@ impl PyParameterDescription {
 
     #[classmethod]
     fn decode(_cls: &Bound<'_, PyType>, data: &[u8]) -> PyResult<Self> {
-        let message: PgParameterDescription = decode_from_slice(data)?;
-        Ok(Self {
-            types: message.types,
-        })
+        decode_from_slice::<PgParameterDescription>(data).map(Self::from)
     }
 
     fn __repr__(&self) -> String {
@@ -457,6 +499,14 @@ impl PyParameterDescription {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct PyCopyData {
     data: Vec<u8>,
+}
+
+impl From<PgCopyData> for PyCopyData {
+    fn from(message: PgCopyData) -> Self {
+        Self {
+            data: message.data.to_vec(),
+        }
+    }
 }
 
 #[pymethods]
@@ -477,10 +527,7 @@ impl PyCopyData {
 
     #[classmethod]
     fn decode(_cls: &Bound<'_, PyType>, data: &[u8]) -> PyResult<Self> {
-        let message: PgCopyData = decode_from_slice(data)?;
-        Ok(Self {
-            data: message.data.to_vec(),
-        })
+        decode_from_slice::<PgCopyData>(data).map(Self::from)
     }
 
     fn __repr__(&self) -> String {
@@ -496,6 +543,14 @@ pub struct PyCopyFail {
     message: String,
 }
 
+impl From<PgCopyFail> for PyCopyFail {
+    fn from(message: PgCopyFail) -> Self {
+        Self {
+            message: message.message,
+        }
+    }
+}
+
 #[pymethods]
 impl PyCopyFail {
     #[new]
@@ -509,10 +564,7 @@ impl PyCopyFail {
 
     #[classmethod]
     fn decode(_cls: &Bound<'_, PyType>, data: &[u8]) -> PyResult<Self> {
-        let message: PgCopyFail = decode_from_slice(data)?;
-        Ok(Self {
-            message: message.message,
-        })
+        decode_from_slice::<PgCopyFail>(data).map(Self::from)
     }
 
     fn __repr__(&self) -> String {
@@ -536,6 +588,16 @@ macro_rules! copy_response {
             column_formats: Vec<i16>,
         }
 
+        impl From<$pg> for $rust {
+            fn from(message: $pg) -> Self {
+                Self {
+                    format: message.format,
+                    columns: message.columns,
+                    column_formats: message.column_formats,
+                }
+            }
+        }
+
         #[pymethods]
         impl $rust {
             #[new]
@@ -557,12 +619,7 @@ macro_rules! copy_response {
 
             #[classmethod]
             fn decode(_cls: &Bound<'_, PyType>, data: &[u8]) -> PyResult<Self> {
-                let message: $pg = decode_from_slice(data)?;
-                Ok(Self {
-                    format: message.format,
-                    columns: message.columns,
-                    column_formats: message.column_formats,
-                })
+                decode_from_slice::<$pg>(data).map(Self::from)
             }
 
             fn __repr__(&self) -> String {
@@ -588,7 +645,185 @@ copy_response!(
     PgCopyOutResponse
 );
 
+copy_response!(
+    /// Backend 'W': the server accepts bidirectional COPY data.
+    "CopyBothResponse",
+    PyCopyBothResponse,
+    PgCopyBothResponse
+);
+
 // ---------- startup, auth and session status ----------------------------
+
+/// The backend sends a single accept/refuse byte during transport negotiation.
+macro_rules! negotiation_response {
+    ($py_name:literal, $rust:ident, $pg:ident) => {
+        #[pyclass(name = $py_name, module = "pywire.messages", frozen, eq, hash)]
+        #[derive(Clone, Debug, PartialEq, Eq, Hash)]
+        pub struct $rust {
+            #[pyo3(get)]
+            accepted: bool,
+        }
+
+        impl From<$pg> for $rust {
+            fn from(reply: $pg) -> Self {
+                Self {
+                    accepted: matches!(reply, $pg::Accept),
+                }
+            }
+        }
+
+        #[pymethods]
+        impl $rust {
+            #[new]
+            fn new(accepted: bool) -> Self {
+                Self { accepted }
+            }
+
+            fn encode<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
+                let reply = if self.accepted {
+                    $pg::Accept
+                } else {
+                    $pg::Refuse
+                };
+                encode_to_pybytes(py, &reply)
+            }
+
+            #[classmethod]
+            fn decode(_cls: &Bound<'_, PyType>, data: &[u8]) -> PyResult<Self> {
+                if let Some(&byte) = data.first() {
+                    if !matches!(byte, $pg::BYTE_ACCEPT | $pg::BYTE_REFUSE) {
+                        return Err(crate::errors::pywire_to_py_err(
+                            pgwire::error::PgWireError::InvalidMessageType(byte),
+                        ));
+                    }
+                }
+                decode_from_slice::<$pg>(data).map(Self::from)
+            }
+
+            fn __repr__(&self) -> String {
+                format!(
+                    concat!($py_name, "(accepted={})"),
+                    if self.accepted { "True" } else { "False" }
+                )
+            }
+        }
+    };
+}
+
+negotiation_response!("SslResponse", PySslResponse, PgSslResponse);
+negotiation_response!("GssEncResponse", PyGssEncResponse, PgGssEncResponse);
+
+/// Server protocol version advertisement and unsupported startup options.
+#[pyclass(
+    name = "NegotiateProtocolVersion",
+    module = "pywire.messages",
+    frozen,
+    eq,
+    hash
+)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct PyNegotiateProtocolVersion {
+    #[pyo3(get)]
+    newest_minor_protocol: i32,
+    #[pyo3(get)]
+    unsupported_options: Vec<String>,
+}
+
+impl From<PgNegotiateProtocolVersion> for PyNegotiateProtocolVersion {
+    fn from(message: PgNegotiateProtocolVersion) -> Self {
+        Self {
+            newest_minor_protocol: message.newest_minor_protocol,
+            unsupported_options: message.unsupported_options,
+        }
+    }
+}
+
+#[pymethods]
+impl PyNegotiateProtocolVersion {
+    #[new]
+    #[pyo3(signature = (newest_minor_protocol, unsupported_options = Vec::new()), text_signature = "(newest_minor_protocol, unsupported_options=())")]
+    fn new(newest_minor_protocol: i32, unsupported_options: Vec<String>) -> Self {
+        Self {
+            newest_minor_protocol,
+            unsupported_options,
+        }
+    }
+
+    fn encode<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
+        encode_to_pybytes(
+            py,
+            &PgNegotiateProtocolVersion::new(
+                self.newest_minor_protocol,
+                self.unsupported_options.clone(),
+            ),
+        )
+    }
+
+    #[classmethod]
+    fn decode(_cls: &Bound<'_, PyType>, data: &[u8]) -> PyResult<Self> {
+        decode_from_slice::<PgNegotiateProtocolVersion>(data).map(Self::from)
+    }
+
+    fn __repr__(&self) -> String {
+        format!(
+            "NegotiateProtocolVersion(newest_minor_protocol={}, unsupported_options={:?})",
+            self.newest_minor_protocol, self.unsupported_options
+        )
+    }
+}
+
+/// Opaque 'p' message body, before the authentication method is known.
+#[pyclass(
+    name = "PasswordMessageFamily",
+    module = "pywire.messages",
+    frozen,
+    eq,
+    hash
+)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct PyPasswordMessageFamily {
+    data: BytesMut,
+}
+
+impl TryFrom<PgPasswordMessageFamily> for PyPasswordMessageFamily {
+    type Error = PyErr;
+    fn try_from(message: PgPasswordMessageFamily) -> PyResult<Self> {
+        match message {
+            PgPasswordMessageFamily::Raw(data) => Ok(Self { data }),
+            _ => Err(PyValueError::new_err(
+                "expected raw password-family message",
+            )),
+        }
+    }
+}
+
+#[pymethods]
+impl PyPasswordMessageFamily {
+    #[new]
+    fn new(data: &[u8]) -> Self {
+        Self {
+            data: BytesMut::from(data),
+        }
+    }
+
+    #[getter]
+    fn data<'py>(&self, py: Python<'py>) -> Bound<'py, PyBytes> {
+        PyBytes::new(py, &self.data)
+    }
+
+    fn encode<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
+        encode_to_pybytes(py, &PgPasswordMessageFamily::Raw(self.data.clone()))
+    }
+
+    #[classmethod]
+    fn decode(_cls: &Bound<'_, PyType>, data: &[u8]) -> PyResult<Self> {
+        Self::try_from(decode_from_slice::<PgPasswordMessageFamily>(data)?)
+    }
+
+    fn __repr__(&self) -> String {
+        format!("PasswordMessageFamily(<{} bytes>)", self.data.len())
+    }
+}
 
 /// Backend `'R'`: an authentication request or result, tagged by `kind`.
 ///
@@ -636,7 +871,7 @@ impl PyAuthentication {
         })
     }
 
-    fn from_pg(message: PgAuthentication) -> Self {
+    pub(crate) fn from_pg(message: PgAuthentication) -> Self {
         let (kind, salt, mechanisms, data) = match message {
             PgAuthentication::Ok => ("ok", None, Vec::new(), None),
             PgAuthentication::CleartextPassword => ("cleartext_password", None, Vec::new(), None),
@@ -835,6 +1070,15 @@ pub struct PyParameterStatus {
     value: String,
 }
 
+impl From<PgParameterStatus> for PyParameterStatus {
+    fn from(message: PgParameterStatus) -> Self {
+        Self {
+            name: message.name,
+            value: message.value,
+        }
+    }
+}
+
 #[pymethods]
 impl PyParameterStatus {
     #[new]
@@ -849,11 +1093,7 @@ impl PyParameterStatus {
 
     #[classmethod]
     fn decode(_cls: &Bound<'_, PyType>, data: &[u8]) -> PyResult<Self> {
-        let message: PgParameterStatus = decode_from_slice(data)?;
-        Ok(Self {
-            name: message.name,
-            value: message.value,
-        })
+        decode_from_slice::<PgParameterStatus>(data).map(Self::from)
     }
 
     fn __repr__(&self) -> String {
@@ -873,6 +1113,15 @@ macro_rules! key_message {
             #[pyo3(get)]
             pid: i32,
             secret_key: Vec<u8>,
+        }
+
+        impl From<$pg> for $rust {
+            fn from(message: $pg) -> Self {
+                Self {
+                    pid: message.pid,
+                    secret_key: secret_to_bytes(&message.secret_key),
+                }
+            }
         }
 
         #[pymethods]
@@ -895,11 +1144,7 @@ macro_rules! key_message {
 
             #[classmethod]
             fn decode(_cls: &Bound<'_, PyType>, data: &[u8]) -> PyResult<Self> {
-                let message: $pg = decode_from_slice(data)?;
-                Ok(Self {
-                    pid: message.pid,
-                    secret_key: secret_to_bytes(&message.secret_key),
-                })
+                decode_from_slice::<$pg>(data).map(Self::from)
             }
 
             fn __repr__(&self) -> String {
@@ -933,6 +1178,14 @@ macro_rules! field_list_message {
             fields: Vec<(u8, String)>,
         }
 
+        impl From<$pg> for $rust {
+            fn from(message: $pg) -> Self {
+                Self {
+                    fields: message.fields,
+                }
+            }
+        }
+
         #[pymethods]
         impl $rust {
             #[new]
@@ -949,10 +1202,7 @@ macro_rules! field_list_message {
 
             #[classmethod]
             fn decode(_cls: &Bound<'_, PyType>, data: &[u8]) -> PyResult<Self> {
-                let message: $pg = decode_from_slice(data)?;
-                Ok(Self {
-                    fields: message.fields,
-                })
+                decode_from_slice::<$pg>(data).map(Self::from)
             }
 
             fn __repr__(&self) -> String {
@@ -987,6 +1237,16 @@ pub struct PyNotificationResponse {
     payload: String,
 }
 
+impl From<PgNotificationResponse> for PyNotificationResponse {
+    fn from(message: PgNotificationResponse) -> Self {
+        Self {
+            pid: message.pid,
+            channel: message.channel,
+            payload: message.payload,
+        }
+    }
+}
+
 #[pymethods]
 impl PyNotificationResponse {
     #[new]
@@ -1007,12 +1267,7 @@ impl PyNotificationResponse {
 
     #[classmethod]
     fn decode(_cls: &Bound<'_, PyType>, data: &[u8]) -> PyResult<Self> {
-        let message: PgNotificationResponse = decode_from_slice(data)?;
-        Ok(Self {
-            pid: message.pid,
-            channel: message.channel,
-            payload: message.payload,
-        })
+        decode_from_slice::<PgNotificationResponse>(data).map(Self::from)
     }
 
     fn __repr__(&self) -> String {
@@ -1025,6 +1280,12 @@ impl PyNotificationResponse {
 
 /// Add every class in this module to the `pywire.messages` submodule.
 pub fn add_classes(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_class::<PyCopyBothResponse>()?;
+    m.add_class::<PyGssEncRequest>()?;
+    m.add_class::<PyGssEncResponse>()?;
+    m.add_class::<PySslResponse>()?;
+    m.add_class::<PyNegotiateProtocolVersion>()?;
+    m.add_class::<PyPasswordMessageFamily>()?;
     m.add_class::<PyParse>()?;
     m.add_class::<PyParseComplete>()?;
     m.add_class::<PyBind>()?;
@@ -1060,6 +1321,12 @@ pub fn add_classes(m: &Bound<'_, PyModule>) -> PyResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn password_family_only_accepts_unclassified_input() {
+        let classified = PgPasswordMessageFamily::Password(PgPassword::new("test".into()));
+        assert!(PyPasswordMessageFamily::try_from(classified).is_err());
+    }
 
     #[test]
     fn names_and_secret_keys_convert_both_ways() {
