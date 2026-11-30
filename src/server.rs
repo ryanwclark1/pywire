@@ -24,7 +24,6 @@ use std::fmt::Debug;
 use std::net::SocketAddr;
 #[cfg(unix)]
 use std::os::unix::fs::{FileTypeExt, MetadataExt};
-#[cfg(unix)]
 use std::path::PathBuf;
 use std::str::FromStr;
 use std::sync::Arc;
@@ -512,9 +511,9 @@ impl ServerListener {
                         path.display()
                     ))
                 };
-                let path = std::path::absolute(&path).map_err(bind_error)?;
+                let cleanup_path = std::path::absolute(&path).map_err(bind_error)?;
                 let listener = UnixListener::bind(&path).map_err(bind_error)?;
-                let socket_file = UnixSocketFile::capture(path).map_err(bind_error)?;
+                let socket_file = UnixSocketFile::capture(cleanup_path).map_err(bind_error)?;
                 Ok(Self::Unix {
                     listener,
                     _socket_file: socket_file,
@@ -551,7 +550,7 @@ impl ServerListener {
 /// cancel via `asyncio.Task.cancel` to stop.
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
-#[pyo3(signature = (simple_query, addr, *, auth = None, extended = None, session_factory = None, auth_method = "cleartext", tls_cert = None, tls_key = None, require_tls = false, tls_client_ca = None, scram_iterations = 4096, _shutdown = None, _unix_socket = false))]
+#[pyo3(signature = (simple_query, addr, *, auth = None, extended = None, session_factory = None, auth_method = "cleartext", tls_cert = None, tls_key = None, require_tls = false, tls_client_ca = None, scram_iterations = 4096, _shutdown = None, _unix_path = None))]
 fn serve<'py>(
     py: Python<'py>,
     simple_query: Bound<'py, PyAny>,
@@ -566,9 +565,9 @@ fn serve<'py>(
     tls_client_ca: Option<String>,
     scram_iterations: usize,
     _shutdown: Option<Py<PyAny>>,
-    _unix_socket: bool,
+    _unix_path: Option<PathBuf>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let socket_addr = if _unix_socket {
+    let socket_addr = if let Some(_path) = _unix_path {
         if require_tls || tls_cert.is_some() || tls_key.is_some() || tls_client_ca.is_some() {
             return Err(pyo3::exceptions::PyValueError::new_err(
                 "TLS is unavailable for Unix-domain sockets",
@@ -579,7 +578,7 @@ fn serve<'py>(
             "Unix-domain listeners are unavailable on this platform",
         ));
         #[cfg(unix)]
-        ListenAddress::Unix(PathBuf::from(addr))
+        ListenAddress::Unix(_path)
     } else {
         ListenAddress::Tcp(SocketAddr::from_str(&addr).map_err(|e| {
             pyo3::exceptions::PyValueError::new_err(format!("invalid address {addr:?}: {e}"))
@@ -776,9 +775,11 @@ mod tests {
     #[test]
     fn cleanup_guard_captures_socket_files_only() {
         let ordinary_file = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
-        match UnixSocketFile::capture(ordinary_file) {
-            Ok(_) => panic!("an ordinary file must never be treated as a bound socket"),
-            Err(error) => assert_eq!(error.kind(), std::io::ErrorKind::Other),
-        }
+        assert_eq!(
+            UnixSocketFile::capture(ordinary_file)
+                .err()
+                .map(|error| error.kind()),
+            Some(std::io::ErrorKind::Other)
+        );
     }
 }

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import os
 import socket
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -81,6 +82,43 @@ async def test_unix_listener_does_not_unlink_a_replacement(is_socket: bool) -> N
 async def test_unix_listener_rejects_tls_before_binding(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="TLS.*Unix"):
         await serve(_Echo(), UnixSocket(tmp_path / "socket"), tls=TLSConfig("cert.pem", "key.pem"))
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Unix listeners are unavailable on Windows")
+async def test_unix_listener_preserves_short_relative_paths(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with TemporaryDirectory(prefix="pws-", dir="/tmp") as directory:
+        parent = Path(directory) / ("d" * 105)
+        parent.mkdir()
+        with monkeypatch.context() as paths:
+            paths.chdir(parent)
+            task = asyncio.create_task(serve(_Echo(), UnixSocket("sock")))
+            try:
+                async with asyncio.timeout(5):
+                    while not Path("sock").exists():
+                        await asyncio.sleep(0.01)
+            finally:
+                task.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await task
+        assert not (parent / "sock").exists()
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Exercise Linux filesystem bytes")
+async def test_unix_listener_preserves_filesystem_bytes() -> None:
+    with TemporaryDirectory(prefix="pws-", dir="/tmp") as directory:
+        path = Path(directory) / os.fsdecode(b"sock-\xff")
+        task = asyncio.create_task(serve(_Echo(), UnixSocket(path)))
+        try:
+            async with asyncio.timeout(5):
+                while not path.exists():
+                    await asyncio.sleep(0.01)
+        finally:
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+        assert not path.exists()
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows-specific transport capability")

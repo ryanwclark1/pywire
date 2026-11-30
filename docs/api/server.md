@@ -1,7 +1,8 @@
 # Server
 
 `pywire.server.serve(simple_query, addr)` is the high-level entry
-point: bind a TCP listener, accept connections, and dispatch each one
+point. Bind a TCP address or a [Unix-domain socket](../guides/lifecycle.md#unix-domain-sockets),
+accept connections, and dispatch each one
 through pgwire's connection-state machine. Each connection gets its own
 async task; queries flow through your simple and optional extended handlers.
 
