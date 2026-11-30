@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+from collections.abc import Mapping
 
 from pywire import server
 from pywire.auth import AuthSource, ScramVerifierSource
@@ -49,6 +50,7 @@ def serve_forever(
     auth_method: AuthMethod = "cleartext",
     tls: TLSConfig | None = None,
     scram_iterations: int = 4096,
+    server_parameters: Mapping[str, str] | None = None,
 ) -> None:
     """Run `pywire.server.serve` to completion in a fresh asyncio loop.
 
@@ -68,6 +70,7 @@ def serve_forever(
                 auth_method=auth_method,
                 tls=tls,
                 scram_iterations=scram_iterations,
+                server_parameters=server_parameters,
             )
         )
 

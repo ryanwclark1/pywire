@@ -55,6 +55,7 @@ from __future__ import annotations
 
 import abc
 import asyncio
+from collections.abc import Mapping
 from dataclasses import dataclass
 from os import PathLike
 from typing import Generic, Literal, TypeAlias, TypeVar
@@ -64,7 +65,9 @@ from pywire.auth import AuthSource, LoginInfo, ScramVerifierSource
 from pywire.query import ExtendedQueryHandler, SimpleQueryHandler
 from pywire.session import Session
 
-AuthMethod: TypeAlias = Literal["trust", "cleartext", "scram-sha-256", "scram-sha-256-verifier"]
+AuthMethod: TypeAlias = Literal[
+    "trust", "cleartext", "md5", "scram-sha-256", "scram-sha-256-verifier"
+]
 """Values accepted by `serve(auth_method=...)`."""
 
 S_co = TypeVar("S_co", bound=Session, covariant=True)
@@ -123,6 +126,7 @@ async def serve(
     auth_method: AuthMethod = "cleartext",
     tls: TLSConfig | None = None,
     scram_iterations: int = 4096,
+    server_parameters: Mapping[str, str] | None = None,
 ) -> None:
     """Run the Rust accept loop on a TCP address or a Unix socket.
 
@@ -134,6 +138,9 @@ async def serve(
     Cancellation stops accepting connections and waits for their async
     portal/statement cleanup before returning. Cleanup callbacks must finish;
     repeated cancellation does not interrupt them.
+
+    `server_parameters` overrides the initial protocol parameters sent to
+    clients. Your application supplies the behavior those settings describe.
     """
     shutdown = asyncio.Event()
     if isinstance(addr, UnixSocket):
@@ -152,6 +159,7 @@ async def serve(
         require_tls=tls.require if tls else False,
         tls_client_ca=tls.client_ca if tls else None,
         scram_iterations=scram_iterations,
+        server_parameters=dict(server_parameters) if server_parameters is not None else None,
         _shutdown=shutdown,
         _unix_path=unix_path,
     )

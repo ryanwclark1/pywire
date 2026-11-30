@@ -20,6 +20,7 @@
 //! listener and returns a Python awaitable that runs the accept
 //! loop forever; cancel the `asyncio.Task` to stop.
 
+use std::collections::HashMap;
 use std::fmt::Debug;
 use std::net::SocketAddr;
 #[cfg(unix)]
@@ -30,12 +31,15 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use futures::sink::Sink;
-use pgwire::api::auth::cleartext::CleartextPasswordAuthStartupHandler;
-use pgwire::api::auth::noop::NoopStartupHandler;
+use pgwire::api::auth::cleartext::CleartextPasswordAuth;
+use pgwire::api::auth::md5pass::Md5PasswordAuth;
+use pgwire::api::auth::mechanism::AuthMechanismFactory;
 use pgwire::api::auth::sasl::scram::ScramAuth;
-use pgwire::api::auth::sasl::SASLAuthStartupHandler;
+use pgwire::api::auth::sasl::SaslMechanisms;
 use pgwire::api::auth::{
-    AuthSource as PgAuthSource, DefaultServerParameterProvider, LoginInfo, StartupHandler,
+    protocol_negotiation, save_startup_parameters_to_metadata, AuthDriver, AuthOutcome,
+    AuthSource as PgAuthSource, DefaultServerParameterProvider, LoginInfo, ServerParameterProvider,
+    StartupHandler,
 };
 use pgwire::api::cancel::{CancelHandler, DefaultCancelHandler};
 use pgwire::api::copy::CopyHandler;
@@ -159,7 +163,24 @@ impl PgAuthSource for PyAuthSourceWrapper {
     }
 }
 
-// ---------- Startup handler: runtime dispatch between Noop + Cleartext ----
+// ---------- Startup authentication and connection authorization ----------
+
+#[derive(Clone)]
+pub(crate) struct StartupParameters(Arc<HashMap<String, String>>);
+
+impl ServerParameterProvider for StartupParameters {
+    fn server_parameters<C: ClientInfo>(&self, client: &C) -> Option<HashMap<String, String>> {
+        let mut parameters = DefaultServerParameterProvider::default()
+            .server_parameters(client)
+            .unwrap_or_default();
+        parameters.extend(
+            self.0
+                .iter()
+                .map(|(key, value)| (key.clone(), value.clone())),
+        );
+        Some(parameters)
+    }
+}
 
 /// Top-level startup handler held inside `PyServerHandlers`. We can't
 /// `dyn StartupHandler` because the trait's `on_startup` is generic
@@ -173,33 +194,11 @@ struct PyStartupHandler {
 }
 
 enum PyStartupInner {
-    Noop(ManagedNoopStartup),
-    /// Boxed because pgwire's handler is ~256 bytes and the `Noop`
-    /// variant is zero-sized — clippy's `large_enum_variant` triggers
-    /// without the indirection.
-    Cleartext(
-        Box<
-            CleartextPasswordAuthStartupHandler<
-                PyAuthSourceWrapper,
-                DefaultServerParameterProvider,
-            >,
-        >,
-    ),
-    Scram(Box<SASLAuthStartupHandler<DefaultServerParameterProvider>>),
-    /// SCRAM-SHA-256 verified against a stored (StoredKey, ServerKey)
-    /// verifier instead of a salted password.
+    Standard {
+        driver: AuthDriver<StartupParameters>,
+        mechanism: Option<Box<dyn AuthMechanismFactory>>,
+    },
     ScramVerifier(Box<ScramVerifierStartupHandler>),
-}
-
-struct ManagedNoopStartup {
-    manager: Arc<ConnectionManager>,
-}
-
-#[async_trait]
-impl NoopStartupHandler for ManagedNoopStartup {
-    fn connection_manager(&self) -> Option<Arc<ConnectionManager>> {
-        Some(self.manager.clone())
-    }
 }
 
 #[async_trait]
@@ -227,9 +226,39 @@ impl StartupHandler for PyStartupHandler {
             )));
         }
         match &self.inner {
-            PyStartupInner::Noop(h) => h.on_startup(client, message).await,
-            PyStartupInner::Cleartext(h) => h.on_startup(client, message).await,
-            PyStartupInner::Scram(h) => h.on_startup(client, message).await,
+            PyStartupInner::Standard { driver, mechanism } => {
+                let outcome = match message {
+                    PgWireFrontendMessage::Startup(startup) => {
+                        protocol_negotiation(client, &startup).await?;
+                        save_startup_parameters_to_metadata(client, &startup);
+                        if let Some(mechanism) = mechanism {
+                            driver
+                                .begin_authentication(client, mechanism.create())
+                                .await?
+                        } else {
+                            AuthOutcome::Authenticated {
+                                identity: None,
+                                final_message: None,
+                            }
+                        }
+                    }
+                    PgWireFrontendMessage::PasswordMessageFamily(response)
+                        if mechanism.is_some() =>
+                    {
+                        driver.advance_authentication(client, response).await?
+                    }
+                    _ => return Ok(()),
+                };
+                if let AuthOutcome::Authenticated { final_message, .. } = outcome {
+                    if let Some(factory) = &self.session_factory {
+                        initialize_python_session(client, factory, &self.resources).await?;
+                    }
+                    driver
+                        .complete_authentication(client, final_message)
+                        .await?;
+                }
+                Ok(())
+            }
             PyStartupInner::ScramVerifier(h) => h.on_startup(client, message).await,
         }?;
         if matches!(client.state(), PgWireConnectionState::ReadyForQuery)
@@ -239,13 +268,6 @@ impl StartupHandler for PyStartupHandler {
                 .is_none()
         {
             client.session_extensions().insert(self.resources.clone());
-        }
-        if matches!(client.state(), PgWireConnectionState::ReadyForQuery)
-            && client.session_extensions().get::<PySession>().is_none()
-        {
-            if let Some(factory) = &self.session_factory {
-                initialize_python_session(client, factory, &self.resources).await?;
-            }
         }
         Ok(())
     }
@@ -311,6 +333,7 @@ impl PgWireServerHandlers for PyServerHandlers {
 enum AuthMethod {
     Trust,
     Cleartext,
+    Md5,
     Scram,
     ScramVerifier,
 }
@@ -326,23 +349,29 @@ struct HandlerConfig {
     tls_certificate_pem: Option<Arc<Vec<u8>>>,
     session_factory: Option<Arc<Py<PyAny>>>,
     scram_verifier: Option<Arc<ScramVerifierConfig>>,
+    parameters: StartupParameters,
 }
 
 impl HandlerConfig {
     fn build(&self, resources: Arc<PythonPortals>) -> PgWireResult<PyServerHandlers> {
+        let standard = |mechanism| PyStartupInner::Standard {
+            driver: AuthDriver::new(self.parameters.clone())
+                .with_connection_manager(self.manager.clone()),
+            mechanism,
+        };
         let startup = match self.auth_method {
-            AuthMethod::Trust => PyStartupInner::Noop(ManagedNoopStartup {
-                manager: self.manager.clone(),
-            }),
+            AuthMethod::Trust => standard(None),
             AuthMethod::Cleartext => {
                 let auth = self.auth.as_ref().expect("validated auth configuration");
-                PyStartupInner::Cleartext(Box::new(
-                    CleartextPasswordAuthStartupHandler::new(
-                        PyAuthSourceWrapper(auth.clone()),
-                        DefaultServerParameterProvider::default(),
-                    )
-                    .with_connection_manager(self.manager.clone()),
-                ))
+                standard(Some(Box::new(CleartextPasswordAuth::new(Arc::new(
+                    PyAuthSourceWrapper(auth.clone()),
+                )))))
+            }
+            AuthMethod::Md5 => {
+                let auth = self.auth.as_ref().expect("validated auth configuration");
+                standard(Some(Box::new(Md5PasswordAuth::new(Arc::new(
+                    PyAuthSourceWrapper(auth.clone()),
+                )))))
             }
             AuthMethod::Scram => {
                 let auth = self.auth.as_ref().expect("validated auth configuration");
@@ -351,13 +380,7 @@ impl HandlerConfig {
                 if let Some(certificate) = &self.tls_certificate_pem {
                     scram.configure_certificate(certificate)?;
                 } // LCOV_EXCL_LINE - closing region emitted separately by llvm-cov
-                PyStartupInner::Scram(Box::new(
-                    SASLAuthStartupHandler::new(
-                        Arc::new(DefaultServerParameterProvider::default()),
-                    )
-                    .with_scram(scram)
-                    .with_connection_manager(self.manager.clone()),
-                ))
+                standard(Some(Box::new(SaslMechanisms::new(vec![Arc::new(scram)]))))
             }
             AuthMethod::ScramVerifier => {
                 let config = self
@@ -367,6 +390,7 @@ impl HandlerConfig {
                 PyStartupInner::ScramVerifier(Box::new(ScramVerifierStartupHandler::new(
                     config.clone(),
                     self.manager.clone(),
+                    self.parameters.clone(),
                     self.session_factory.clone(),
                     resources.clone(),
                 )))
@@ -550,7 +574,7 @@ impl ServerListener {
 /// cancel via `asyncio.Task.cancel` to stop.
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
-#[pyo3(signature = (simple_query, addr, *, auth = None, extended = None, session_factory = None, auth_method = "cleartext", tls_cert = None, tls_key = None, require_tls = false, tls_client_ca = None, scram_iterations = 4096, _shutdown = None, _unix_path = None))]
+#[pyo3(signature = (simple_query, addr, *, auth = None, extended = None, session_factory = None, auth_method = "cleartext", tls_cert = None, tls_key = None, require_tls = false, tls_client_ca = None, scram_iterations = 4096, server_parameters = None, _shutdown = None, _unix_path = None))]
 fn serve<'py>(
     py: Python<'py>,
     simple_query: Bound<'py, PyAny>,
@@ -564,6 +588,7 @@ fn serve<'py>(
     require_tls: bool,
     tls_client_ca: Option<String>,
     scram_iterations: usize,
+    server_parameters: Option<HashMap<String, String>>,
     _shutdown: Option<Py<PyAny>>,
     _unix_path: Option<PathBuf>,
 ) -> PyResult<Bound<'py, PyAny>> {
@@ -588,9 +613,15 @@ fn serve<'py>(
     let auth_method = match (auth.is_some(), auth_method) {
         (false, "cleartext" | "trust") => AuthMethod::Trust,
         (true, "cleartext") => AuthMethod::Cleartext,
+        (true, "md5") => AuthMethod::Md5,
         (true, "scram-sha-256" | "scram") => AuthMethod::Scram,
         (true, "scram-sha-256-verifier") => AuthMethod::ScramVerifier,
         (true, "trust") => AuthMethod::Trust,
+        (false, "md5") => {
+            return Err(pyo3::exceptions::PyValueError::new_err(
+                "MD5 authentication requires auth=AuthSource",
+            ));
+        }
         (false, "scram-sha-256" | "scram") => {
             return Err(pyo3::exceptions::PyValueError::new_err(
                 "SCRAM authentication requires auth=AuthSource",
@@ -610,6 +641,15 @@ fn serve<'py>(
     if scram_iterations < 4096 {
         return Err(pyo3::exceptions::PyValueError::new_err(
             "scram_iterations must be at least 4096",
+        ));
+    }
+    let parameters = server_parameters.unwrap_or_default();
+    if parameters
+        .iter()
+        .any(|(key, value)| key.contains('\0') || value.contains('\0'))
+    {
+        return Err(pyo3::exceptions::PyValueError::new_err(
+            "server parameters cannot contain NUL",
         ));
     }
     let (tls_acceptor, tls_certificate_pem) = match (tls_cert, tls_key) {
@@ -665,6 +705,7 @@ fn serve<'py>(
         tls_certificate_pem,
         session_factory: session_factory.map(|value| Arc::new(value.unbind())),
         scram_verifier,
+        parameters: StartupParameters(Arc::new(parameters)),
     });
 
     // Capture the caller's asyncio task locals (event loop) so spawned

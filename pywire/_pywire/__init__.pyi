@@ -48,6 +48,7 @@ def serve(
     require_tls: bool = False,
     tls_client_ca: str | None = None,
     scram_iterations: int = 4096,
+    server_parameters: dict[str, str] | None = None,
     _shutdown: asyncio.Event | None = None,
     _unix_path: str | PathLike[str] | None = None,
 ) -> asyncio.Future[None]:

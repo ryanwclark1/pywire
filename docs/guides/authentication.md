@@ -7,11 +7,26 @@ startup handshake runs before any of your query code.
 | --- | --- | --- |
 | `"trust"` (or no `auth`) | ignored | nothing: every client is accepted |
 | `"cleartext"` (default with `auth`) | `AuthSource` | the password |
+| `"md5"` | `AuthSource` | the legacy password material used to generate the challenge response |
 | `"scram-sha-256"` | `AuthSource` | the salted password (PBKDF2 output) and salt |
 | `"scram-sha-256-verifier"` | `ScramVerifierSource` | PostgreSQL `rolpassword` verifiers only |
 
 Cleartext sends the password over the wire, so only use it together with
 [TLS](tls.md). Prefer SCRAM.
+
+## Legacy MD5
+
+Choose `auth_method="md5"` explicitly for clients that require it. Return
+`Password(expected_response, salt=salt)` from `get_password`, where
+`expected_response` is the ASCII PostgreSQL MD5 response for the login user
+and the connection's four-byte salt. Use a fresh random salt for each login.
+
+## Startup parameters
+
+Pass `server_parameters={"application_name": "my-service"}` to `serve()`
+or `serve_forever()` to override the initial parameters advertised to
+clients. Your application implements the settings it advertises. Session
+factories can reject a connection before the server reports startup success.
 
 ## SCRAM with salted passwords
 

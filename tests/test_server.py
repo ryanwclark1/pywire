@@ -21,7 +21,7 @@ import asyncio
 import contextlib
 import hashlib
 import ssl
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping
 from pathlib import Path
 from typing import Any, cast
 
@@ -94,6 +94,7 @@ async def _running_server(  # type: ignore[no-untyped-def]
     auth_method: str = "cleartext",
     tls: server.TLSConfig | None = None,
     session_factory: server.SessionFactory[Any] | None = None,
+    server_parameters: Mapping[str, str] | None = None,
 ):
     """Run `server.serve` on a free port, yield the port, cancel on exit."""
     port = await _test_bind_ephemeral()
@@ -107,6 +108,7 @@ async def _running_server(  # type: ignore[no-untyped-def]
             auth_method=auth_method,  # type: ignore[arg-type]
             tls=tls,
             session_factory=session_factory,
+            server_parameters=server_parameters,
         )
     )
     # Give the listener a moment to bind.
@@ -117,6 +119,59 @@ async def _running_server(  # type: ignore[no-untyped-def]
         task.cancel()
         with contextlib.suppress(asyncio.CancelledError, BaseException):
             await task
+
+
+async def test_startup_parameters_override_wire_defaults() -> None:
+    async with _running_server(
+        _DummyHandler(), server_parameters={"application_name": "pywire-test"}
+    ) as port:
+        async with await psycopg.AsyncConnection.connect(
+            host="127.0.0.1", port=port, user="alice", sslmode="disable"
+        ) as conn:
+            assert conn.info.parameter_status("application_name") == "pywire-test"
+            assert conn.info.parameter_status("client_encoding") == "UTF8"
+
+
+async def test_startup_parameters_reject_nul() -> None:
+    with pytest.raises(ValueError, match="server parameters.*NUL"):
+        await server.serve(_DummyHandler(), "127.0.0.1:1", server_parameters={"name": "bad\0value"})
+
+
+async def test_md5_authentication_with_psycopg() -> None:
+    class Md5Source(auth.AuthSource):
+        async def get_password(self, login: auth.LoginInfo) -> auth.Password:
+            assert login.user == "alice"
+            salt = b"salt"
+            inner = hashlib.md5(b"correctalice", usedforsecurity=False).hexdigest().encode()
+            digest = hashlib.md5(inner + salt, usedforsecurity=False).hexdigest()
+            return auth.Password(f"md5{digest}".encode(), salt=salt)
+
+    async with _running_server(_DummyHandler(), auth_source=Md5Source(), auth_method="md5") as port:
+        async with await psycopg.AsyncConnection.connect(
+            host="127.0.0.1", port=port, user="alice", password="correct", sslmode="disable"
+        ) as conn:
+            assert not conn.closed
+        with pytest.raises(psycopg.OperationalError, match="authentication"):
+            await psycopg.AsyncConnection.connect(
+                host="127.0.0.1", port=port, user="alice", password="wrong", sslmode="disable"
+            )
+
+
+async def test_md5_requires_an_auth_source() -> None:
+    with pytest.raises(ValueError, match="MD5 authentication requires"):
+        await server.serve(_DummyHandler(), "127.0.0.1:1", auth_method="md5")
+
+
+async def test_trust_startup_waits_for_session_authorization() -> None:
+    class Refuse(server.SessionFactory[query.SimpleQueryHandler]):
+        async def open(self, login: auth.LoginInfo) -> query.SimpleQueryHandler:
+            raise errors.UserError(errors.ErrorInfo("FATAL", "28000", "session denied"))
+
+    async with _running_server(_DummyHandler(), session_factory=Refuse()) as port:
+        with pytest.raises(psycopg.OperationalError, match="session denied"):
+            await psycopg.AsyncConnection.connect(
+                host="127.0.0.1", port=port, user="alice", sslmode="disable"
+            )
 
 
 async def test_simple_query_round_trip_over_tcp():
@@ -310,7 +365,7 @@ async def test_serve_rejects_invalid_address():
 
 async def test_serve_validates_security_options():
     with pytest.raises(ValueError, match="unsupported auth_method"):
-        await server.serve(_DummyHandler(), "127.0.0.1:1", auth_method="md5")  # type: ignore[arg-type]
+        await server.serve(_DummyHandler(), "127.0.0.1:1", auth_method="invalid")  # type: ignore[arg-type]
     with pytest.raises(ValueError, match="requires auth"):
         await server.serve(_DummyHandler(), "127.0.0.1:1", auth_method="scram-sha-256")
     with pytest.raises(ValueError, match="at least 4096"):
