@@ -174,7 +174,9 @@ async def test_md5_rejects_an_incorrect_salt_length() -> None:
     async with _running_server(_DummyHandler(), auth_source=BadSalt(), auth_method="md5") as port:
         with pytest.raises(psycopg.OperationalError, match="FATAL:.*four-byte salt"):
             await asyncio.to_thread(
-                psycopg.connect, host="127.0.0.1", port=port, user="alice", sslmode="disable"
+                lambda: psycopg.connect(
+                    host="127.0.0.1", port=port, user="alice", sslmode="disable"
+                )
             )
 
 
@@ -235,7 +237,9 @@ async def test_trust_startup_waits_for_session_authorization() -> None:
     async with _running_server(_DummyHandler(), session_factory=Refuse()) as port:
         with pytest.raises(psycopg.OperationalError, match="FATAL:.*session denied"):
             await asyncio.to_thread(
-                psycopg.connect, host="127.0.0.1", port=port, user="alice", sslmode="disable"
+                lambda: psycopg.connect(
+                    host="127.0.0.1", port=port, user="alice", sslmode="disable"
+                )
             )
 
 
