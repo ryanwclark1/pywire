@@ -64,9 +64,11 @@ fresh event loop with the same options, and returns on Ctrl-C:
 
 PostgreSQL clients cancel a running query by opening a second connection and
 sending a `CancelRequest` with the key from `BackendKeyData`. pywire handles
-this for you: the matching query's Python coroutine is cancelled and the
-client receives `57014 query_canceled`. Handlers that hold resources should
-release them in `finally` blocks.
+this for you. For simple and extended queries, pywire asks asyncio to cancel
+the active `do_query` task and sends the client `57014 query_canceled`.
+Cancellation is cooperative and Python cleanup may finish after the wire
+error arrives. Handlers that hold resources should release them in `finally`
+blocks.
 
 ## Startup, cancellation and error hooks
 

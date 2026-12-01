@@ -22,8 +22,46 @@
 //! re-export) and exist purely so the bridge gets test coverage before
 //! the first real async binding lands.
 
+use std::future::Future;
+
 use pyo3::prelude::*;
 use pyo3_async_runtimes::tokio as pyo3_tokio;
+
+struct CancelQueryOnDrop(Option<Py<PyAny>>);
+
+impl CancelQueryOnDrop {
+    fn disarm(mut self) {
+        self.0 = None;
+    }
+}
+
+impl Drop for CancelQueryOnDrop {
+    fn drop(&mut self) {
+        if let Some(cancel) = &self.0 {
+            // Python may already be shutting down when a Rust task is dropped.
+            let _ = Python::try_attach(|py| cancel.bind(py).call0().map(drop));
+        }
+    }
+}
+
+/// Await a Python query while retaining a way to cancel its asyncio task.
+pub(crate) fn into_query_future(
+    awaitable: Bound<'_, PyAny>,
+) -> PyResult<impl Future<Output = PyResult<Py<PyAny>>> + Send> {
+    let py = awaitable.py();
+    let locals = pyo3_tokio::get_current_locals(py)?;
+    let task = py
+        .import("pywire._query_task")?
+        .call_method1("cancellable", (awaitable, locals.event_loop(py)))?;
+    let (wait, cancel): (Bound<'_, PyAny>, Py<PyAny>) = task.extract()?;
+    let future = pyo3_async_runtimes::into_future_with_locals(&locals, wait)?;
+    let guard = CancelQueryOnDrop(Some(cancel));
+    Ok(async move {
+        let result = future.await;
+        guard.disarm();
+        result
+    })
+}
 
 /// Configure pyo3-async-runtimes with our preferred tokio runtime
 /// settings. Called from `_pywire`'s `#[pymodule]` initializer.
