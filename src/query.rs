@@ -597,7 +597,7 @@ impl PyQueryHandler {
     pub async fn do_query_on(instance: &Py<PyAny>, query: &str) -> PyResult<Vec<PyResponse>> {
         let fut = Python::attach(|py| -> PyResult<_> {
             let coro = instance.bind(py).call_method1("do_query", (query,))?;
-            pyo3_tokio::into_future(coro)
+            crate::runtime::into_query_future(coro)
         })?;
 
         let result = fut.await?;

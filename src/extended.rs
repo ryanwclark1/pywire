@@ -754,7 +754,7 @@ impl PgExtendedQueryHandler for PyExtendedHandler {
                 let coroutine = instance
                     .bind(py)
                     .call_method1("do_query", (py_portal, max_rows))?;
-                pyo3_tokio::into_future(coroutine)
+                crate::runtime::into_query_future(coroutine)
             })
             .map_err(py_error)?;
             let result = future.await.map_err(py_error)?;

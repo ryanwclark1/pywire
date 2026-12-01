@@ -106,6 +106,111 @@ async def test_cancel_observer_only_receives_matched_pid_after_routing() -> None
             await writer.wait_closed()
 
 
+@pytest.mark.parametrize("extended", [False, True], ids=["simple", "extended"])
+async def test_cancel_runs_python_query_cleanup_and_allows_reuse(extended: bool) -> None:
+    started = asyncio.Event()
+    release = asyncio.Event()
+    cleaned_up = asyncio.Event()
+    cancelled = asyncio.Event()
+
+    async def run(sql: str) -> query.Response:
+        if sql == "slow":
+            started.set()
+            try:
+                await release.wait()
+            except asyncio.CancelledError:
+                cancelled.set()
+                raise
+            finally:
+                cleaned_up.set()
+        return query.Response.execution("SELECT", rows=0)
+
+    class Simple(query.SimpleQueryHandler):
+        async def do_query(self, sql: str) -> list[query.Response]:
+            return [await run(sql)]
+
+    class Extended(query.ExtendedQueryHandler):
+        async def parse_statement(
+            self, name: str, sql: str, parameter_types: list[int]
+        ) -> query.PreparedStatement:
+            return query.PreparedStatement(name, sql, parameter_types)
+
+        async def describe_statement(
+            self, statement: query.PreparedStatement
+        ) -> query.DescribeStatementResponse:
+            return query.DescribeStatementResponse([], [])
+
+        async def bind_portal(
+            self,
+            name: str,
+            statement: query.PreparedStatement,
+            parameters: list[bytes | None],
+            parameter_formats: list[int],
+            result_formats: list[int],
+        ) -> query.Portal:
+            return query.Portal(name, statement, parameters, parameter_formats, result_formats)
+
+        async def describe_portal(self, portal: query.Portal) -> query.DescribePortalResponse:
+            return query.DescribePortalResponse([])
+
+        async def do_query(self, portal: query.Portal, max_rows: int) -> query.Response:
+            return await run(portal.statement.query)
+
+    async with _running_server(Simple(), extended=Extended()) as port:
+        reader, writer = await asyncio.open_connection("127.0.0.1", port)
+        try:
+            writer.write(messages.Startup(parameters={"user": "alice"}).encode())
+            await writer.drain()
+            key = None
+            while not isinstance((message := await _receive(reader)), messages.ReadyForQuery):
+                if isinstance(message, messages.BackendKeyData):
+                    key = message
+            assert key is not None
+
+            if extended:
+                writer.write(
+                    messages.Parse("slow").encode()
+                    + messages.Bind().encode()
+                    + messages.Execute().encode()
+                    + messages.Flush().encode()
+                )
+                await writer.drain()
+                assert await _receive(reader) == messages.ParseComplete()
+                assert await _receive(reader) == messages.BindComplete()
+            else:
+                writer.write(messages.Query("slow").encode())
+                await writer.drain()
+            await asyncio.wait_for(started.wait(), 3)
+
+            cancel_reader, cancel_writer = await asyncio.open_connection("127.0.0.1", port)
+            try:
+                cancel_writer.write(messages.CancelRequest(key.pid, key.secret_key).encode())
+                await cancel_writer.drain()
+                assert await asyncio.wait_for(cancel_reader.read(), 3) == b""
+            finally:
+                cancel_writer.close()
+                await cancel_writer.wait_closed()
+
+            response = await _receive(reader)
+            assert isinstance(response, messages.ErrorResponse)
+            assert (ord("C"), "57014") in response.fields
+            if extended:
+                writer.write(messages.Sync().encode())
+                await writer.drain()
+            assert isinstance(await _receive(reader), messages.ReadyForQuery)
+            await asyncio.wait_for(cleaned_up.wait(), 2)
+            assert cancelled.is_set()
+
+            writer.write(messages.Query("fast").encode())
+            await writer.drain()
+            assert await _receive(reader) == messages.CommandComplete("SELECT 0")
+            assert isinstance(await _receive(reader), messages.ReadyForQuery)
+        finally:
+            release.set()
+            writer.close()
+            await writer.wait_closed()
+
+
 async def test_startup_errors_promote_both_severities() -> None:
     async def reject(login: auth.LoginInfo) -> None:
         raise errors.UserError(
