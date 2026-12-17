@@ -605,7 +605,7 @@ impl Transport {
                 let (rows, suspended) = match output {
                     Ok(ExecuteResult::Complete(rows)) => (rows, false),
                     Ok(ExecuteResult::Suspended(rows)) => (rows, true),
-                    // pgwire 0.42.3 returns this before closing the extended cycle.
+                    // pgwire 0.43.0 returns this before closing the extended cycle.
                     Err(ClientError::UnexpectedMessage(message))
                         if matches!(*message, Backend::EmptyQueryResponse(_)) =>
                     {
@@ -734,7 +734,7 @@ fn connect<'py>(py: Python<'py>, dsn: &str, roots: Vec<Vec<u8>>) -> PyResult<Bou
     let direct: Config = "sslnegotiation=direct".parse().map_err(client_error)?;
     if config.get_ssl_negotiation() == direct.get_ssl_negotiation() {
         return Err(PyValueError::new_err(
-            "direct TLS negotiation is unsupported by pgwire 0.42.3; use sslnegotiation=postgres",
+            "direct TLS negotiation is unsupported by pgwire 0.43.0; use sslnegotiation=postgres",
         ));
     }
     if let Some(ip) = config.get_hostaddrs().first().copied() {

@@ -1,7 +1,7 @@
 # pgwire and pywire feature matrix
 
-This matrix describes the current **pywire 0.42** source, built against
-**[pgwire 0.42.3](https://github.com/sunng87/pgwire/tree/v0.42.3)**.
+This matrix describes the current **pywire 0.43** source, built against
+**[pgwire 0.43.0](https://github.com/sunng87/pgwire/tree/v0.43.0)**.
 
 pgwire is the Rust implementation. pywire builds it with `server-api-ring` and also enables
 `client-api-ring` on Unix. The pgwire column includes APIs that require other
@@ -19,7 +19,7 @@ one another.
 | Encode values and rows | `ToSql`, `ToSqlText`, and `DataRowEncoder` | [`encode_value` and `encode_row`](guides/types-and-formats.md#encode-rows-and-parameters) encode common Python scalars. |
 | COPY FROM STDIN and TO STDOUT | `CopyHandler` and COPY responses | [`Response.copy_in` and `Response.copy_out`](guides/copy.md) |
 | Encode COPY data | `CopyEncoder` supports text, CSV, and binary | [`CopyRowEncoder`](guides/copy.md#formats) supports those formats with PostgreSQL's default settings. |
-| Live COPY BOTH | `Response::CopyBoth` is present in 0.42.3. Its socket loop can wait for output before reading client data. | [Message codecs](guides/messages.md) are available. [Live duplex support](guides/copy.md#how-copy-both-works) awaits an upstream release that handles concurrent input and output. |
+| Live COPY BOTH | `Response::CopyBoth` is present in 0.43.0. Its socket loop can wait for output before reading client data. | [Message codecs](guides/messages.md) are available. [Live duplex support](guides/copy.md#how-copy-both-works) awaits an upstream release that handles concurrent input and output. |
 | Custom PostgreSQL errors | `PgWireError::UserError` and `ErrorInfo` | [`UserError(ErrorInfo(...))`](guides/errors.md) carries a SQLSTATE and error fields |
 | SQL execution and storage | Supplied by the application | Supplied by the application |
 

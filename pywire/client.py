@@ -177,7 +177,7 @@ def _trust_roots(cafile: str | PathLike[str] | None) -> list[bytes]:
 async def connect(dsn: str, *, cafile: str | PathLike[str] | None = None) -> Connection:
     """Authenticate using a pgwire DSN and TLS mode. cafile selects trusted PEM CAs."""
     if sys.platform == "win32":
-        raise NotImplementedError("pgwire 0.42.3's client transport requires Unix")
+        raise NotImplementedError("pgwire 0.43.0's client transport requires Unix")
     from pywire._pywire.client import connect as native_connect
 
     roots = await asyncio.to_thread(_trust_roots, cafile)

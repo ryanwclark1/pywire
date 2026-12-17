@@ -2,6 +2,23 @@
 
 Entries are maintained with each version change.
 
+## 0.43.0 — pgwire 0.43 migration
+
+### Upstream
+
+- Wrap pgwire 0.43.0. This picks up reporting unsupported `_pq_.` startup
+  parameters in `NegotiateProtocolVersion`, advertising and enforcing
+  `SCRAM-SHA-256-PLUS` only over TLS, replacing `rustls-pemfile` with
+  `rustls-pki-types`, and replacing `x509-certificate` with `x509-cert`
+  following RFC 5929 §2.
+
+### Changed
+
+- Replaced `x509-certificate` with `x509-cert` in the stored-verifier SCRAM
+  channel-binding helper (`compute_cert_signature`), following RFC 5929 §2
+  (certificates with algorithms such as Ed25519 now hash with SHA-256 instead
+  of raising `UnsupportedCertificateSignatureAlgorithm`).
+
 ## 0.42.0 — pgwire 0.42 migration
 
 ### Upstream
