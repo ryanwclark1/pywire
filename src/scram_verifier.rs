@@ -52,8 +52,9 @@ use ring::{digest, hmac};
 use rustls_pki_types::pem::PemObject;
 use rustls_pki_types::CertificateDer;
 use subtle::ConstantTimeEq;
-use x509_cert::der::asn1::ObjectIdentifier;
-use x509_cert::der::Decode;
+use x509_cert::der::asn1::{ObjectIdentifier, SequenceRef};
+use x509_cert::der::{Any, AnyRef, Decode, Reader, SliceReader, TagMode, TagNumber};
+use x509_cert::spki::AlgorithmIdentifierOwned;
 use x509_cert::Certificate;
 
 use crate::auth::PyLoginInfo;
@@ -342,10 +343,43 @@ fn mock_verifier(secret: &[u8], user: &str, iterations: u32) -> PyScramVerifier 
     }
 }
 
+/// Extract the hash algorithm from `RSASSA-PSS-params` (RFC 4055 §3.1) and map
+/// it to the RFC 5929 §4.1 `tls-server-end-point` digest.
+fn pss_digest_algorithm(parameters: Option<&Any>) -> PgWireResult<&'static digest::Algorithm> {
+    const ID_SHA384: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.16.840.1.101.3.4.2.2");
+    const ID_SHA512: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.16.840.1.101.3.4.2.3");
+
+    let Some(parameters) = parameters else {
+        // Default hashAlgorithm is SHA-1, which RFC 5929 §4.1 maps to SHA-256.
+        return Ok(&digest::SHA256);
+    };
+    let sequence = parameters
+        .decode_as::<&SequenceRef>()
+        .map_err(|error| PgWireError::ApiError(Box::new(error)))?;
+    let mut reader = SliceReader::new(sequence.as_bytes())
+        .map_err(|error| PgWireError::ApiError(Box::new(error)))?; // LCOV_EXCL_LINE
+    let hash_oid = reader
+        .context_specific::<AlgorithmIdentifierOwned>(TagNumber(0), TagMode::Explicit)
+        .map_err(|error| PgWireError::ApiError(Box::new(error)))?
+        .map(|alg| alg.oid);
+    // Validate any trailing optional PSS fields (`maskGenAlgorithm`, `saltLength`, `trailerField`).
+    while !reader.is_finished() {
+        let _: AnyRef<'_> = reader
+            .decode()
+            .map_err(|error| PgWireError::ApiError(Box::new(error)))?;
+    }
+    Ok(match hash_oid {
+        Some(ID_SHA384) => &digest::SHA384,
+        Some(ID_SHA512) => &digest::SHA512,
+        _ => &digest::SHA256,
+    })
+}
+
 /// tls-server-end-point channel-binding data (RFC 5929 §4.1 / §2): the hash of
 /// the DER certificate, SHA-256 for MD5/SHA-1 and unmapped algorithms.
 pub(crate) fn compute_cert_signature(pem: &[u8]) -> PgWireResult<Vec<u8>> {
     const SHA1_WITH_RSA: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.5");
+    const ID_RSASSA_PSS: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.10");
     const SHA256_WITH_RSA: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.11");
     const SHA384_WITH_RSA: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.12");
     const SHA512_WITH_RSA: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.13");
@@ -359,7 +393,9 @@ pub(crate) fn compute_cert_signature(pem: &[u8]) -> PgWireResult<Vec<u8>> {
         .map_err(|error| PgWireError::ApiError(Box::new(error)))?;
     let certificate = Certificate::from_der(der.as_ref())
         .map_err(|error| PgWireError::ApiError(Box::new(error)))?;
-    let algorithm = match certificate.signature_algorithm().oid {
+    let sig_alg = certificate.signature_algorithm();
+    let algorithm = match sig_alg.oid {
+        ID_RSASSA_PSS => pss_digest_algorithm(sig_alg.parameters.as_ref())?,
         SHA1_WITH_RSA | SHA256_WITH_RSA | ECDSA_WITH_SHA256 => &digest::SHA256,
         SHA384_WITH_RSA | ECDSA_WITH_SHA384 => &digest::SHA384,
         SHA512_WITH_RSA | ECDSA_WITH_SHA512 => &digest::SHA512,
@@ -792,6 +828,8 @@ mod tests {
         assert_eq!(compute_cert_signature(ecdsa_sha384).unwrap().len(), 48);
         let rsa_sha512 = include_bytes!("../tests/fixtures/rsa-sha512.crt");
         assert_eq!(compute_cert_signature(rsa_sha512).unwrap().len(), 64);
+        let rsa_pss_sha384 = include_bytes!("../tests/fixtures/rsa-pss-sha384.crt");
+        assert_eq!(compute_cert_signature(rsa_pss_sha384).unwrap().len(), 48);
         // RFC 5929 §2: algorithms with no single associated hash (e.g. Ed25519) use SHA-256.
         let ed25519 = include_bytes!("../tests/fixtures/ed25519.crt");
         assert_eq!(compute_cert_signature(ed25519).unwrap().len(), 32);
@@ -805,5 +843,35 @@ mod tests {
             b"-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n"
         )
         .is_err());
+
+        // RSASSA-PSS parameter edge cases: absent, empty SEQUENCE (default SHA-1 → SHA-256),
+        // explicit SHA-512, and malformed DER.
+        assert_eq!(pss_digest_algorithm(None).unwrap().output_len(), 32);
+        let empty_seq = Any::from_der(&[0x30, 0x00]).unwrap();
+        assert_eq!(
+            pss_digest_algorithm(Some(&empty_seq)).unwrap().output_len(),
+            32
+        );
+        // SEQUENCE { [0] EXPLICIT SEQUENCE { OID 2.16.840.1.101.3.4.2.3 (SHA-512) } }
+        let sha512_pss = Any::from_der(&[
+            0x30, 0x0f, 0xa0, 0x0d, 0x30, 0x0b, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03,
+            0x04, 0x02, 0x03,
+        ])
+        .unwrap();
+        assert_eq!(
+            pss_digest_algorithm(Some(&sha512_pss))
+                .unwrap()
+                .output_len(),
+            64
+        );
+        // Non-SEQUENCE parameter is rejected.
+        let not_seq = Any::from_der(&[0x05, 0x00]).unwrap();
+        assert!(pss_digest_algorithm(Some(&not_seq)).is_err());
+        // Malformed [0] EXPLICIT hashAlgorithm inside SEQUENCE is rejected.
+        let bad_hash = Any::from_der(&[0x30, 0x04, 0xa0, 0x02, 0x05, 0x00]).unwrap();
+        assert!(pss_digest_algorithm(Some(&bad_hash)).is_err());
+        // Truncated trailing field inside SEQUENCE is rejected.
+        let bad_trailing = Any::from_der(&[0x30, 0x02, 0x02, 0x05]).unwrap();
+        assert!(pss_digest_algorithm(Some(&bad_trailing)).is_err());
     }
 }
