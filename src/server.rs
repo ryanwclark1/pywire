@@ -62,7 +62,7 @@ use pgwire::tokio::server::{
 };
 use pgwire::tokio::tokio_rustls::rustls::server::danger::ClientCertVerifier;
 use pgwire::tokio::tokio_rustls::rustls::server::WebPkiClientVerifier;
-use pgwire::tokio::tokio_rustls::rustls::{RootCertStore, ServerConfig};
+use pgwire::tokio::tokio_rustls::rustls::{self, RootCertStore, ServerConfig};
 use pgwire::tokio::TlsAcceptor;
 use pyo3::{
     exceptions::{PyBufferError, PyConnectionError, PyValueError},
@@ -754,7 +754,9 @@ fn load_client_verifier(ca_path: &str) -> PyResult<Arc<dyn ClientCertVerifier>> 
             .add(certificate)
             .map_err(|error| value_error(error.to_string()))?;
     }
-    WebPkiClientVerifier::builder(Arc::new(roots))
+    #[allow(deprecated)] // pgwire uses the ring backend; rustls deprecated ring::default_provider
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    WebPkiClientVerifier::builder_with_provider(Arc::new(roots), provider)
         .build()
         .map_err(|error| value_error(format!("TLS client CA {ca_path:?}: {error}")))
 }
@@ -777,7 +779,11 @@ fn load_tls(
     })?;
     let key = PrivateKeyDer::from_pem_slice(&key_pem)
         .map_err(|error| pyo3::exceptions::PyValueError::new_err(error.to_string()))?;
-    let builder = ServerConfig::builder();
+    #[allow(deprecated)] // pgwire uses the ring backend; rustls deprecated ring::default_provider
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let builder = ServerConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .expect("ring supports default TLS protocol versions");
     let builder = match client_ca_path {
         Some(path) => builder.with_client_cert_verifier(load_client_verifier(path)?),
         None => builder.with_no_client_auth(),

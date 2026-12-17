@@ -50,6 +50,13 @@ dev = [
   "maturin>=1.8,<2.0",
   "psycopg[binary]",
 ]
+docs = [
+  "mkdocs>=1.6",
+  "mkdocs-material>=9.5",
+  "mkdocs-include-markdown-plugin>=7.0",
+  "mkdocstrings[python]>=0.27",
+  "certifi>=2026.10.18",
+]
 
 [tool.maturin]
 python-source = "."

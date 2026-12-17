@@ -21,6 +21,5 @@ htmlcov/
 /site/
 .env
 .env.*
-uv.lock
 
 /pywire/*.so
