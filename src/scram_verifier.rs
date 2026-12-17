@@ -19,7 +19,7 @@
 //! `scram_mock_salt` does), so an unknown user fails at the same step and
 //! with the same error as a wrong password.
 //!
-//! Adapted from pgwire 0.42.3 (`src/api/auth/sasl.rs`,
+//! Adapted from pgwire 0.43.0 (`src/api/auth/sasl.rs`,
 //! `src/api/auth/sasl/scram.rs`, `src/api/auth/mod.rs`:
 //! `register_connection`, `compute_cert_signature`, SCRAM message
 //! grammar). pgwire is Copyright (c) 2018 Ning Sun and contributors,
@@ -49,9 +49,12 @@ use pyo3::prelude::*;
 use pyo3::types::PyBytes;
 use pyo3_async_runtimes::tokio as pyo3_tokio;
 use ring::{digest, hmac};
+use rustls_pki_types::pem::PemObject;
+use rustls_pki_types::CertificateDer;
 use subtle::ConstantTimeEq;
-use x509_certificate::certificate::CapturedX509Certificate;
-use x509_certificate::SignatureAlgorithm;
+use x509_cert::der::asn1::ObjectIdentifier;
+use x509_cert::der::Decode;
+use x509_cert::Certificate;
 
 use crate::auth::PyLoginInfo;
 use crate::errors::py_err_to_pywire;
@@ -339,27 +342,30 @@ fn mock_verifier(secret: &[u8], user: &str, iterations: u32) -> PyScramVerifier 
     }
 }
 
-/// tls-server-end-point channel-binding data (RFC 5929 §4.1): the hash of
-/// the DER certificate, SHA-256 for MD5/SHA-1 signatures.
+/// tls-server-end-point channel-binding data (RFC 5929 §4.1 / §2): the hash of
+/// the DER certificate, SHA-256 for MD5/SHA-1 and unmapped algorithms.
 pub(crate) fn compute_cert_signature(pem: &[u8]) -> PgWireResult<Vec<u8>> {
-    let certificates = CapturedX509Certificate::from_pem_multiple(pem)
+    const SHA1_WITH_RSA: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.5");
+    const SHA256_WITH_RSA: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.11");
+    const SHA384_WITH_RSA: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.12");
+    const SHA512_WITH_RSA: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.13");
+    const ECDSA_WITH_SHA256: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.10045.4.3.2");
+    const ECDSA_WITH_SHA384: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.10045.4.3.3");
+    const ECDSA_WITH_SHA512: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.10045.4.3.4");
+
+    let der = CertificateDer::pem_slice_iter(pem)
+        .next()
+        .ok_or_else(|| PgWireError::ApiError("no PEM certificate found".into()))?
         .map_err(|error| PgWireError::ApiError(Box::new(error)))?;
-    let certificate = certificates
-        .first()
-        .ok_or(PgWireError::UnsupportedCertificateSignatureAlgorithm)?;
-    let algorithm = match certificate.signature_algorithm() {
-        Some(
-            SignatureAlgorithm::RsaSha1
-            | SignatureAlgorithm::RsaSha256
-            | SignatureAlgorithm::EcdsaSha256,
-        ) => &digest::SHA256,
-        Some(SignatureAlgorithm::RsaSha384 | SignatureAlgorithm::EcdsaSha384) => &digest::SHA384,
-        Some(SignatureAlgorithm::RsaSha512) => &digest::SHA512,
-        _ => return Err(PgWireError::UnsupportedCertificateSignatureAlgorithm),
+    let certificate = Certificate::from_der(der.as_ref())
+        .map_err(|error| PgWireError::ApiError(Box::new(error)))?;
+    let algorithm = match certificate.signature_algorithm().oid {
+        SHA1_WITH_RSA | SHA256_WITH_RSA | ECDSA_WITH_SHA256 => &digest::SHA256,
+        SHA384_WITH_RSA | ECDSA_WITH_SHA384 => &digest::SHA384,
+        SHA512_WITH_RSA | ECDSA_WITH_SHA512 => &digest::SHA512,
+        _ => &digest::SHA256,
     };
-    Ok(digest::digest(algorithm, certificate.constructed_data())
-        .as_ref()
-        .to_vec())
+    Ok(digest::digest(algorithm, der.as_ref()).as_ref().to_vec())
 }
 
 // ---------- StartupHandler --------------------------------------------
@@ -786,13 +792,17 @@ mod tests {
         assert_eq!(compute_cert_signature(ecdsa_sha384).unwrap().len(), 48);
         let rsa_sha512 = include_bytes!("../tests/fixtures/rsa-sha512.crt");
         assert_eq!(compute_cert_signature(rsa_sha512).unwrap().len(), 64);
-        assert!(matches!(
-            compute_cert_signature(include_bytes!("../tests/fixtures/ed25519.crt")),
-            Err(PgWireError::UnsupportedCertificateSignatureAlgorithm)
-        ));
+        // RFC 5929 §2: algorithms with no single associated hash (e.g. Ed25519) use SHA-256.
+        let ed25519 = include_bytes!("../tests/fixtures/ed25519.crt");
+        assert_eq!(compute_cert_signature(ed25519).unwrap().len(), 32);
         assert!(compute_cert_signature(b"not a certificate").is_err());
         assert!(compute_cert_signature(
             b"-----BEGIN CERTIFICATE-----\n!!\n-----END CERTIFICATE-----\n"
+        )
+        .is_err());
+        // Valid base64 PEM block whose body is not a valid DER X.509 certificate.
+        assert!(compute_cert_signature(
+            b"-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n"
         )
         .is_err());
     }

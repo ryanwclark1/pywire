@@ -1053,7 +1053,8 @@ fn serve<'py>(
                 .as_deref()
                 .map(|pem| compute_cert_signature(pem).map(Arc::new))
                 .transpose()
-                .map_err(|error| pyo3::exceptions::PyValueError::new_err(error.to_string()))?,
+                // `load_tls` already parsed and validated the PEM certificate above.
+                .map_err(|error| pyo3::exceptions::PyValueError::new_err(error.to_string()))?, // LCOV_EXCL_LINE
             mock_secret: rand::random(),
             mock_iterations: u32::try_from(scram_iterations).unwrap_or(u32::MAX),
         })),

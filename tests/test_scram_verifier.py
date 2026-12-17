@@ -207,15 +207,14 @@ async def test_serve_validates_verifier_configuration() -> None:
     with pytest.raises(ValueError, match="requires auth=ScramVerifierSource"):
         await server.serve(One(), "127.0.0.1:1", auth_method="scram-sha-256-verifier")
 
-    # Channel binding needs a certificate hash algorithm; Ed25519 has none.
-    with pytest.raises(ValueError, match="not supported"):
-        await server.serve(
-            One(),
-            "127.0.0.1:1",
-            auth=Verifiers({}),
-            auth_method="scram-sha-256-verifier",
-            tls=server.TLSConfig(str(FIXTURES / "ed25519.crt"), str(FIXTURES / "ed25519.key")),
-        )
+    # RFC 5929 §2: Ed25519 certificates use SHA-256 for tls-server-end-point channel binding.
+    async with _running_server(
+        One(),
+        auth_source=Verifiers({}),
+        auth_method="scram-sha-256-verifier",
+        tls=server.TLSConfig(str(FIXTURES / "ed25519.crt"), str(FIXTURES / "ed25519.key")),
+    ):
+        pass
 
 
 async def test_verifier_session_authorization_precedes_connection_success() -> None:
