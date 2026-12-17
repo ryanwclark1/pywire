@@ -7,6 +7,7 @@ on:
     paths:
       - "docs/**"
       - "mkdocs.yml"
+      - "pyproject.toml"
       - "pywire/**"
       - ".github/workflows/docs.yml"
   workflow_dispatch:
@@ -33,16 +34,11 @@ jobs:
           python-version: "3.12"
           cache: pip
 
-      - name: Install docs and build deps
-        run: |
-          pip install maturin
-          pip install -r docs/requirements.txt
-
       # `maturin develop` rejects the GitHub-hosted runner's Python as
       # "not in a virtualenv", so build via pip (which uses maturin as
-      # the PEP 517 build backend).
-      - name: Build pywire extension
-        run: pip install -e .
+      # the PEP 517 build backend) and install the `docs` extra together.
+      - name: Install docs deps and build pywire extension
+        run: pip install -e '.[docs]'
 
       - name: Build site
         run: mkdocs build

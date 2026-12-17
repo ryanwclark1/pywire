@@ -33,7 +33,7 @@ use pgwire::messages::{
     ProtocolVersion,
 };
 use pgwire::tokio::client::PgWireClient;
-use pgwire::tokio::tokio_rustls::rustls::{ClientConfig, RootCertStore};
+use pgwire::tokio::tokio_rustls::rustls::{self, ClientConfig, RootCertStore};
 use pgwire::tokio::TlsConnector;
 use postgres_types::Type;
 use pyo3::exceptions::{PyConnectionError, PyEOFError, PyValueError};
@@ -747,8 +747,12 @@ fn connect<'py>(py: Python<'py>, dsn: &str, roots: Vec<Vec<u8>>) -> PyResult<Bou
             .add(CertificateDer::from(der))
             .map_err(|err| PyValueError::new_err(err.to_string()))?;
     }
+    #[allow(deprecated)] // pgwire uses the ring backend; rustls deprecated ring::default_provider
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
     let tls = TlsConnector::from(Arc::new(
-        ClientConfig::builder()
+        ClientConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()
+            .expect("ring supports default TLS protocol versions")
             .with_root_certificates(store)
             .with_no_client_auth(),
     ));
