@@ -13,7 +13,7 @@ async-trait = "0.1"
 base64 = "0.23"
 bytes = "1"
 futures = "0.3"
-pgwire = { version = "0.43.0", default-features = false, features = ["server-api-ring"] }
+pgwire = { version = "0.44.0", default-features = false, features = ["server-api-ring"] }
 postgres-types = "0.2"
 pyo3 = { version = "0.30.1", features = ["abi3-py311"] }
 pyo3-async-runtimes = { version = "0.30", features = ["tokio-runtime"] }
